@@ -15,10 +15,24 @@ Including another URLconf
     2. Add a URL to urlpatterns:  path('blog/', include('blog.urls'))
 """
 
+
 from django.contrib import admin
-from django.urls import include, path #new import is "include"
+from django.urls import include, path
+from accounts import page_views
+
+from accounts import page_views
 
 urlpatterns = [
     path("admin/", admin.site.urls),
-    path("api/auth/", include("accounts.urls")), #this is new line... which connected the #urls.py from accounts file
+
+    # Website pages
+    path("", page_views.dashboard, name="home"),
+    path("register/", page_views.register_page, name="register-page"),
+    path("login/", page_views.login_page, name="login"),
+    path("dashboard/", page_views.dashboard, name="dashboard"),
+    path("logout/", page_views.logout_page, name="logout-page"),
+
+    # Existing API
+    path("api/auth/", include("accounts.urls")),
 ]
+
