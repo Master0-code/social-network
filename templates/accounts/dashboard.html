@@ -1,19 +1,85 @@
-
 {% extends "accounts/base.html" %}
+{% load static %}
 
-{% block title %}Dashboard | Orbit{% endblock %}
+{% block title %}Your Orbit | Orbit{% endblock %}
 
 {% block content %}
-<section class="dashboard-card">
-    <h1>Welcome to Orbit, {{ request.user.username }}!</h1>
-    <p>You are successfully logged in.</p>
+<link rel="stylesheet" href="{% static 'css/orbit-dashboard.css' %}">
+<div class="orbit-shell" data-profile-url="/api/profile/me/" data-posts-url="/api/posts/mine/" data-create-post-url="/api/posts/">
+    <aside class="orbit-sidebar" aria-label="Main navigation">
+        <a class="orbit-sidebar-brand" href="{% url 'dashboard' %}">Orbit<span>.</span></a>
+        <a class="orbit-nav-link is-active" href="{% url 'dashboard' %}" aria-current="page"><span aria-hidden="true">⌂</span> Home</a>
+        <div class="orbit-sidebar-note">Your space to connect, share, and keep up with your people.</div>
+    </aside>
 
-    <div class="profile-info">
-        <p><strong>Username:</strong> {{ request.user.username }}</p>
-        <p><strong>Email:</strong> {{ request.user.email }}</p>
-    </div>
+    <main class="orbit-main">
+        <header class="orbit-page-heading">
+            <div>
+                <p class="orbit-eyebrow">YOUR COMMUNITY</p>
+                <h1>Your Orbit</h1>
+            </div>
+            <button class="orbit-compose-shortcut" type="button" data-focus-composer>＋ <span>Post</span></button>
+        </header>
 
-    <h2>Your space is ready.</h2>
-    <p>Your social feed and community features will be built here.</p>
-</section>
+        <section class="orbit-profile-card" aria-labelledby="profile-name">
+            <div class="orbit-profile-cover" aria-hidden="true"><span class="cover-orbit orbit-one"></span><span class="cover-orbit orbit-two"></span></div>
+            <div class="orbit-profile-main">
+                <div class="orbit-avatar" data-profile-avatar aria-hidden="true"><span data-avatar-initials>…</span></div>
+                <div class="orbit-profile-copy">
+                    <p class="orbit-eyebrow">YOUR PROFILE</p>
+                    <h2 id="profile-name" data-profile-username>Loading profile…</h2>
+                    <p class="orbit-bio" data-profile-bio></p>
+                </div>
+                <div class="orbit-profile-stats" aria-label="Your network">
+                    <div><strong data-followers-count>—</strong><span>Followers</span></div>
+                    <div><strong data-following-count>—</strong><span>Following</span></div>
+                </div>
+            </div>
+        </section>
+
+        <section class="orbit-composer-card" id="post-composer" aria-labelledby="composer-title">
+            <div class="orbit-section-title">
+                <div class="orbit-mini-avatar" data-mini-avatar aria-hidden="true">…</div>
+                <div><p class="orbit-eyebrow">SHARE SOMETHING</p><h2 id="composer-title">Create a post</h2></div>
+            </div>
+            <form data-post-form>
+                {% csrf_token %}
+                <label class="visually-hidden" for="post-text">What's on your mind?</label>
+                <textarea id="post-text" name="text" rows="4" maxlength="5000" placeholder="What's on your mind?" required></textarea>
+                <div class="orbit-composer-meta"><span>Text posts only</span><span data-character-count>0 / 5000</span></div>
+                <div class="orbit-composer-options">
+                    <label class="orbit-field-label" for="post-location"><span aria-hidden="true">⌖</span> Location <span class="optional-label">(optional)</span></label>
+                    <input id="post-location" name="location" type="text" maxlength="120" placeholder="Add a place">
+                    <label class="orbit-field-label tag-label" for="tag-entry"><span aria-hidden="true">＠</span> Tag people <span class="optional-label">(optional)</span></label>
+                    <div class="tag-entry-wrap"><input id="tag-entry" type="text" autocomplete="off" placeholder="Type a username, then press Enter"><button type="button" data-add-tag>Add</button></div>
+                    <div class="orbit-tag-list" data-tag-list aria-live="polite"></div>
+                </div>
+                <div class="orbit-composer-footer">
+                    <div class="orbit-toggles">
+                        <label class="orbit-toggle"><input type="checkbox" name="hide_comments"><span class="toggle-track" aria-hidden="true"></span><span>Turn off comments</span></label>
+                        <label class="orbit-toggle"><input type="checkbox" name="hide_like_counts"><span class="toggle-track" aria-hidden="true"></span><span>Hide like counts</span></label>
+                    </div>
+                    <button class="orbit-submit" type="submit" data-submit-post><span aria-hidden="true">↗</span> Share post</button>
+                </div>
+                <p class="orbit-form-message" data-form-message role="status" aria-live="polite"></p>
+            </form>
+        </section>
+
+        <section class="orbit-posts-section" aria-labelledby="posts-title">
+            <div class="orbit-posts-heading"><div><p class="orbit-eyebrow">YOUR ACTIVITY</p><h2 id="posts-title">Your posts</h2></div><span class="orbit-post-count" data-post-count>— posts</span></div>
+            <div class="orbit-post-list" data-post-list aria-live="polite"><div class="orbit-loading"><span class="orbit-spinner" aria-hidden="true"></span> Loading your posts…</div></div>
+        </section>
+    </main>
+
+    <aside class="orbit-right-rail" aria-label="Profile summary">
+        <div class="orbit-rail-card">
+            <p class="orbit-eyebrow">YOUR ORBIT</p>
+            <h2>Small moments bring us closer.</h2>
+            <p>Share an update, add a place, or tag someone who was there.</p>
+            <button type="button" data-focus-composer>＋ Create a post</button>
+        </div>
+        <div class="orbit-rail-footer">A little more connected, every day.</div>
+    </aside>
+</div>
+<script defer src="{% static 'js/orbit-dashboard.js' %}"></script>
 {% endblock %}

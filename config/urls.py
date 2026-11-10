@@ -19,6 +19,8 @@ Including another URLconf
 from django.contrib import admin
 from django.urls import include, path
 from accounts import page_views
+from django.conf import settings
+from django.conf.urls.static import static
 
 from accounts import page_views
 
@@ -34,5 +36,13 @@ urlpatterns = [
 
     # Existing API
     path("api/auth/", include("accounts.urls")),
+    #Added for Posting and all
+    path("api/profile/", include("accounts.profile_urls")),
+    path("api/posts/", include("content.urls")),
 ]
 
+if settings.DEBUG:
+    urlpatterns += static(
+        settings.MEDIA_URL,
+        document_root=settings.MEDIA_ROOT,
+    )
