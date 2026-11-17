@@ -32,6 +32,7 @@ class Migration(migrations.Migration):
                 ("width", models.PositiveIntegerField()),
                 ("height", models.PositiveIntegerField()),
                 ("status", models.CharField(choices=[("published", "Published"), ("queued", "Pending upload")], default="published", max_length=12)),
+                ("published_at", models.DateTimeField(blank=True, null=True)),
                 ("created_at", models.DateTimeField(auto_now_add=True)),
                 ("owner", models.ForeignKey(on_delete=django.db.models.deletion.CASCADE, related_name="media_assets", to=settings.AUTH_USER_MODEL)),
                 ("post", models.ForeignKey(on_delete=django.db.models.deletion.CASCADE, related_name="media", to="content.post")),
