@@ -50,7 +50,8 @@ def inspect_image(upload):
 
 def inspect_video(upload):
     """Read video metadata with the system ffprobe executable; no Python ML stack required."""
-    upload.seek(0)
+    if hasattr(upload, "seek"):
+        upload.seek(0)
     try:
         result = subprocess.run(
             [
