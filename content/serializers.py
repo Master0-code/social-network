@@ -1,7 +1,7 @@
 from django.contrib.auth import get_user_model
 from rest_framework import serializers
 
-from .models import Post
+from .models import MediaAsset, Post
 
 User = get_user_model()
 
@@ -48,7 +48,7 @@ class TaggedUsernamesField(serializers.Field):
 
 
 class PostSerializer(serializers.ModelSerializer):
-    author = serializers.SerializerMethodField()
+    author = serializers.SerializerMethodField()\n    media = serializers.SerializerMethodField()
     text = serializers.CharField(source="body", max_length=5000)
     location = serializers.CharField(
         max_length=200,
@@ -81,7 +81,7 @@ class PostSerializer(serializers.ModelSerializer):
         )
         read_only_fields = ("id", "author", "created_at", "updated_at")
 
-    def get_author(self, post):
+    def get_media(self, post):\n        return [\n            {\n                "id": item.pk,\n                "url": item.file.url,\n                "media_type": item.media_type,\n                "video_kind": item.video_kind,\n                "duration_seconds": float(item.duration_seconds) if item.duration_seconds is not None else None,\n                "width": item.width,\n                "height": item.height,\n            }\n            for item in post.media.filter(status=MediaAsset.Status.PUBLISHED)\n        ]\n\n    def get_author(self, post):
         return {"id": post.author_id, "username": post.author.username}
 
     def validate_text(self, value):
