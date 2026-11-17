@@ -105,7 +105,7 @@
                 }
                 return `<img class="orbit-post-media" src="${url}" alt="Post photo" loading="lazy"><span class="orbit-media-meta">${escapeHtml(dimensions)}</span>`;
             }).join('');
-            return `<article class="orbit-post-card"><div class="orbit-post-head"><div class="orbit-post-avatar" aria-hidden="true">${escapeHtml(initials(username))}</div><div class="orbit-post-author"><strong>${escapeHtml(username)}</strong><div class="orbit-post-date">${escapeHtml(dateLabel)}</div></div></div><p class="orbit-post-body">${escapeHtml(body)}</p>${location ? `<span class="orbit-post-location"><span aria-hidden="true">⌖</span>${escapeHtml(location)}</span>` : ''}${tagNames.length ? `<div class="orbit-post-tags"><span aria-hidden="true">＠</span>${tagNames.map(escapeHtml).join(', ')}</div>` : ''}${hideComments || hideLikes ? `<div class="orbit-post-options">${hideComments ? '<span>Comments off</span>' : ''}${hideLikes ? '<span>Like counts hidden</span>' : ''}</div>` : ''}</article>`;
+            return `<article class="orbit-post-card"><div class="orbit-post-head"><div class="orbit-post-avatar" aria-hidden="true">${escapeHtml(initials(username))}</div><div class="orbit-post-author"><strong>${escapeHtml(username)}</strong><div class="orbit-post-date">${escapeHtml(dateLabel)}</div></div></div><p class="orbit-post-body">${escapeHtml(body)}</p>${mediaMarkup}${location ? `<span class="orbit-post-location"><span aria-hidden="true">⌖</span>${escapeHtml(location)}</span>` : ''}${tagNames.length ? `<div class="orbit-post-tags"><span aria-hidden="true">＠</span>${tagNames.map(escapeHtml).join(', ')}</div>` : ''}${hideComments || hideLikes ? `<div class="orbit-post-options">${hideComments ? '<span>Comments off</span>' : ''}${hideLikes ? '<span>Like counts hidden</span>' : ''}</div>` : ''}</article>`;
         }).join('');
     };
 
@@ -229,7 +229,8 @@
             heading.textContent = file.name;
             const detail = document.createElement('span');
             detail.textContent = 'Checking media…';
-            detail.dataset.invalid = 'true';\n            item.append(heading, detail);
+            detail.dataset.invalid = 'true';
+            item.append(heading, detail);
             mediaPreviews.append(item);
 
             if (file.type.startsWith('image/')) {
@@ -248,7 +249,8 @@
                 video.onloadedmetadata = () => {
                     const w = video.videoWidth, h = video.videoHeight, duration = video.duration;
                     const kind = duration <= 180 ? 'Short-form' : 'Long-form';
-                    const dimensionsValid = w === h ? w <= 1080 : (w > h ? w <= 1920 && h <= 1080 : w <= 1080 && h <= 1920);\n                    const valid = duration > 0 && duration <= 3600 && dimensionsValid;
+                    const dimensionsValid = w === h ? w <= 1080 : (w > h ? w <= 1920 && h <= 1080 : w <= 1080 && h <= 1920);
+                    const valid = duration > 0 && duration <= 3600 && dimensionsValid;
                     detail.textContent = valid ? `${kind} · ${Math.floor(duration / 60)}m ${Math.round(duration % 60)}s · ${w} × ${h}` : `Rejected · maximum 1080p and 1 hour`;
                     detail.dataset.invalid = String(!valid);
                     video.removeAttribute('src');
@@ -304,5 +306,6 @@
             mediaSubmit.textContent = 'Continue';
         }
     });
-\n    initialize();
+
+    initialize();
 })();
