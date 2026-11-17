@@ -1,4 +1,4 @@
-import shutil
+import os
 import tempfile
 from datetime import timedelta
 from pathlib import Path
@@ -19,21 +19,29 @@ from .upload_serializers import MediaAssetSerializer
 
 
 def inspect_video_compatible(upload):
-    # ffprobe requires a filesystem path; Django may keep small uploads in memory.
+    # Use a closed temporary file so ffprobe can open it on Windows as well.
     if hasattr(upload, "temporary_file_path"):
         return inspect_upload(upload)
+
     suffix = Path(upload.name).suffix
-    with tempfile.NamedTemporaryFile(suffix=suffix) as temp_file:
-        for chunk in upload.chunks():
-            temp_file.write(chunk)
-        temp_file.flush()
+    temp_path = None
+    try:
+        with tempfile.NamedTemporaryFile(suffix=suffix, delete=False) as temp_file:
+            temp_path = temp_file.name
+            for chunk in upload.chunks():
+                temp_file.write(chunk)
         upload.seek(0)
+
         class PathUpload:
             name = upload.name
-            def temporary_file_path(self):
-                return temp_file.name
-        return inspect_upload(PathUpload())
 
+            def temporary_file_path(self):
+                return temp_path
+
+        return inspect_upload(PathUpload())
+    finally:
+        if temp_path and os.path.exists(temp_path):
+            os.unlink(temp_path)
 
 class MediaUploadView(APIView):
     permission_classes = (IsAuthenticated,)
