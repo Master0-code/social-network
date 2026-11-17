@@ -145,7 +145,8 @@
             window.alert(error.message);
         }
     });
-\n    const refreshPosts = async () => {
+
+    const refreshPosts = async () => {
         postList.innerHTML = '<div class="orbit-loading"><span class="orbit-spinner" aria-hidden="true"></span> Loading your posts…</div>';
         try { renderPosts(await request(shell.dataset.postsUrl)); }
         catch (error) {
