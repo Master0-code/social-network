@@ -19,19 +19,15 @@ class TaggedUsernamesField(serializers.Field):
     def to_internal_value(self, data):
         if not isinstance(data, list):
             self.fail("not_a_list")
-
         users = []
         seen_ids = set()
         current_user = self.context["request"].user
-
         for value in data:
             if not isinstance(value, str):
                 self.fail("not_a_string")
-
             username = value.strip().removeprefix("@").strip()
             if not username:
                 continue
-
             user = User.objects.filter(username__iexact=username).first()
             if user is None:
                 self.fail("unknown_user", username=username)
@@ -40,7 +36,6 @@ class TaggedUsernamesField(serializers.Field):
             if user.pk not in seen_ids:
                 users.append(user)
                 seen_ids.add(user.pk)
-
         return users
 
     def to_representation(self, value):
@@ -48,40 +43,38 @@ class TaggedUsernamesField(serializers.Field):
 
 
 class PostSerializer(serializers.ModelSerializer):
-    author = serializers.SerializerMethodField()\n    media = serializers.SerializerMethodField()
+    author = serializers.SerializerMethodField()
+    media = serializers.SerializerMethodField()
     text = serializers.CharField(source="body", max_length=5000)
-    location = serializers.CharField(
-        max_length=200,
-        required=False,
-        allow_blank=True,
-        allow_null=True,
-    )
-    hide_comments = serializers.BooleanField(
-        source="comments_hidden",
-        required=False,
-    )
-    hide_like_counts = serializers.BooleanField(
-        source="likes_hidden",
-        required=False,
-    )
-    tagged_users = TaggedUsernamesField(required=False)
 
     class Meta:
         model = Post
         fields = (
-            "id",
-            "author",
-            "text",
-            "location",
-            "hide_comments",
-            "hide_like_counts",
-            "tagged_users",
-            "created_at",
-            "updated_at",
+            "id", "author", "text", "location", "hide_comments",
+            "hide_like_counts", "tagged_users", "created_at", "updated_at", "media",
         )
-        read_only_fields = ("id", "author", "created_at", "updated_at")
+        read_only_fields = ("id", "author", "created_at", "updated_at", "media")
 
-    def get_media(self, post):\n        return [\n            {\n                "id": item.pk,\n                "url": item.file.url,\n                "media_type": item.media_type,\n                "video_kind": item.video_kind,\n                "duration_seconds": float(item.duration_seconds) if item.duration_seconds is not None else None,\n                "width": item.width,\n                "height": item.height,\n            }\n            for item in post.media.filter(status=MediaAsset.Status.PUBLISHED)\n        ]\n\n    def get_author(self, post):
+    location = serializers.CharField(max_length=200, required=False, allow_blank=True, allow_null=True)
+    hide_comments = serializers.BooleanField(source="comments_hidden", required=False)
+    hide_like_counts = serializers.BooleanField(source="likes_hidden", required=False)
+    tagged_users = TaggedUsernamesField(required=False)
+
+    def get_media(self, post):
+        return [
+            {
+                "id": item.pk,
+                "url": item.file.url,
+                "media_type": item.media_type,
+                "video_kind": item.video_kind,
+                "duration_seconds": float(item.duration_seconds) if item.duration_seconds is not None else None,
+                "width": item.width,
+                "height": item.height,
+            }
+            for item in post.media.filter(status=MediaAsset.Status.PUBLISHED)
+        ]
+
+    def get_author(self, post):
         return {"id": post.author_id, "username": post.author.username}
 
     def validate_text(self, value):
@@ -95,9 +88,6 @@ class PostSerializer(serializers.ModelSerializer):
 
     def create(self, validated_data):
         tagged_users = validated_data.pop("tagged_users", [])
-        post = Post.objects.create(
-            author=self.context["request"].user,
-            **validated_data,
-        )
+        post = Post.objects.create(author=self.context["request"].user, **validated_data)
         post.tagged_users.set(tagged_users)
         return post
