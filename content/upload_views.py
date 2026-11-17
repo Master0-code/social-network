@@ -78,6 +78,7 @@ class MediaUploadView(APIView):
             recent_count = MediaAsset.objects.filter(
                 owner=request.user,
                 created_at__gte=cutoff,
+                published_at__gte=cutoff,
                 status=MediaAsset.Status.PUBLISHED,
             ).count()
             available_slots = max(0, 3 - recent_count)
