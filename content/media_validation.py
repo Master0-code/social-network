@@ -35,7 +35,7 @@ def inspect_image(upload):
             image.verify()
         upload.seek(0)
         with Image.open(upload) as image:
-            width, height = image.size
+            width, height = ImageOps.exif_transpose(image).size
             image_format = (image.format or "").upper()
     except (UnidentifiedImageError, OSError):
         raise ValidationError("This file is not a supported, readable image.")
