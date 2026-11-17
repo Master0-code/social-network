@@ -15,7 +15,7 @@ class MyPostsView(generics.ListAPIView):
     def get_queryset(self):
         return (
             Post.objects
-            .filter(author=self.request.user)
+            .filter(author=self.request.user, status=Post.Status.PUBLISHED)
             .prefetch_related("tagged_users")
         )
 
