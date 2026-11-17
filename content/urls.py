@@ -7,5 +7,6 @@ urlpatterns = [
     path("", PostCreateView.as_view(), name="post-create"),
     path("mine/", MyPostsView.as_view(), name="my-posts"),
     path("media/upload/", MediaUploadView.as_view(), name="media-upload"),
-    path("media/pending/", MyQueuedMediaView.as_view(), name="media-pending"),\n    path("media/<int:media_id>/publish/", MyQueuedMediaView.as_view(), name="media-publish"),
+    path("media/pending/", MyQueuedMediaView.as_view(), name="media-pending"),
+    path("media/<int:media_id>/publish/", MyQueuedMediaView.as_view(), name="media-publish"),
 ]
