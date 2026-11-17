@@ -3,7 +3,7 @@ import subprocess
 from pathlib import Path
 
 from django.core.exceptions import ValidationError
-from PIL import Image, UnidentifiedImageError
+from PIL import Image, ImageOps, UnidentifiedImageError
 
 
 MAX_VIDEO_SECONDS = 60 * 60
