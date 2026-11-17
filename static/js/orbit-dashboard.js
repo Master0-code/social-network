@@ -225,6 +225,7 @@
             document.querySelector('[data-following-count]').textContent = '—';
         }
         await refreshPosts();
+        await refreshPendingMedia();
     };
 
 
