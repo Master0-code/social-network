@@ -139,7 +139,8 @@ class MyQueuedMediaView(APIView):
                 }, status=429)
 
             item.status = MediaAsset.Status.PUBLISHED
-            item.save(update_fields=("status",))
+            item.created_at = timezone.now()
+            item.save(update_fields=("status", "created_at"))
             if not item.post.media.filter(status=MediaAsset.Status.QUEUED).exists():
                 item.post.status = Post.Status.PUBLISHED
                 item.post.save(update_fields=("status",))
