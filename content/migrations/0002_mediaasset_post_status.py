@@ -11,6 +11,11 @@ class Migration(migrations.Migration):
     ]
 
     operations = [
+        migrations.AlterField(
+            model_name="post",
+            name="body",
+            field=models.TextField(blank=True, max_length=5000),
+        ),
         migrations.AddField(
             model_name="post",
             name="status",
