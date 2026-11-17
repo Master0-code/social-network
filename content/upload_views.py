@@ -139,7 +139,7 @@ class MyQueuedMediaView(APIView):
 
             recent_count = MediaAsset.objects.filter(
                 owner=request.user,
-                created_at__gte=cutoff,
+                published_at__gte=cutoff,
                 status=MediaAsset.Status.PUBLISHED,
             ).count()
             if recent_count >= 3:
