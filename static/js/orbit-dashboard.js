@@ -182,5 +182,118 @@
         await refreshPosts();
     };
 
-    initialize();
+
+    // Media composer: the server repeats every validation; browser checks are only previews.
+    const mediaDialog = document.querySelector('[data-media-dialog]');
+    const mediaForm = document.querySelector('[data-media-upload-form]');
+    const mediaInput = document.querySelector('#media-files');
+    const mediaPreviews = document.querySelector('[data-media-previews]');
+    const mediaMessage = document.querySelector('[data-media-message]');
+    const mediaSubmit = document.querySelector('[data-media-submit]');
+    const mediaObjectUrls = [];
+
+    const mediaError = (text) => {
+        mediaMessage.textContent = text;
+        mediaMessage.classList.remove('is-success');
+    };
+
+    document.querySelector('[data-open-media-composer]')?.addEventListener('click', () => {
+        mediaMessage.textContent = '';
+        mediaDialog.showModal();
+    });
+    document.querySelector('[data-close-media]')?.addEventListener('click', () => mediaDialog.close());
+
+    mediaInput?.addEventListener('change', async () => {
+        mediaObjectUrls.forEach(URL.revokeObjectURL);
+        mediaObjectUrls.length = 0;
+        mediaPreviews.replaceChildren();
+        mediaMessage.textContent = '';
+        const files = [...mediaInput.files];
+        if (!files.length) return;
+
+        for (const file of files) {
+            const url = URL.createObjectURL(file);
+            mediaObjectUrls.push(url);
+            const item = document.createElement('div');
+            item.className = 'orbit-media-preview';
+            const heading = document.createElement('strong');
+            heading.textContent = file.name;
+            const detail = document.createElement('span');
+            detail.textContent = 'Checking media…';
+            item.append(heading, detail);
+            mediaPreviews.append(item);
+
+            if (file.type.startsWith('image/')) {
+                const image = new Image();
+                image.onload = () => {
+                    const w = image.naturalWidth, h = image.naturalHeight;
+                    const valid = w <= 1920 && h <= 1920 && (w <= 1080 || h <= 1080 || w === h);
+                    detail.textContent = valid ? `Photo · ${w} × ${h}` : `Rejected · ${w} × ${h} exceeds 1080p`;
+                    detail.dataset.invalid = String(!valid);
+                };
+                image.onerror = () => { detail.textContent = 'Unreadable image'; detail.dataset.invalid = 'true'; };
+                image.src = url;
+            } else if (file.type.startsWith('video/')) {
+                const video = document.createElement('video');
+                video.preload = 'metadata';
+                video.onloadedmetadata = () => {
+                    const w = video.videoWidth, h = video.videoHeight, duration = video.duration;
+                    const kind = duration <= 180 ? 'Short-form' : 'Long-form';
+                    const valid = duration > 0 && duration <= 3600 && w <= 1920 && h <= 1920 && (w <= 1080 || h <= 1080 || w === h);
+                    detail.textContent = valid ? `${kind} · ${Math.floor(duration / 60)}m ${Math.round(duration % 60)}s · ${w} × ${h}` : `Rejected · maximum 1080p and 1 hour`;
+                    detail.dataset.invalid = String(!valid);
+                    video.removeAttribute('src');
+                    video.load();
+                };
+                video.onerror = () => { detail.textContent = 'Could not read video metadata'; detail.dataset.invalid = 'true'; };
+                video.src = url;
+            } else {
+                detail.textContent = 'Unsupported file type';
+                detail.dataset.invalid = 'true';
+            }
+        }
+    });
+
+    mediaForm?.addEventListener('submit', async (event) => {
+        event.preventDefault();
+        const files = [...mediaInput.files];
+        if (!files.length) { mediaError('Choose at least one photo or video.'); return; }
+        if ([...mediaPreviews.querySelectorAll('[data-invalid="true"]')].length) {
+            mediaError('One or more selected files exceed Orbit’s supported format, duration, or resolution limits.');
+            return;
+        }
+        const payload = new FormData();
+        files.forEach((file) => payload.append('files', file));
+        payload.append('text', mediaForm.elements.namedItem('text').value.trim());
+        mediaSubmit.disabled = true;
+        mediaSubmit.textContent = 'Uploading…';
+        mediaMessage.textContent = '';
+        try {
+            const response = await fetch(shell.dataset.mediaUploadUrl, {
+                method: 'POST',
+                credentials: 'same-origin',
+                headers: { 'X-CSRFToken': csrfToken() },
+                body: payload,
+            });
+            const data = await response.json();
+            if (!response.ok) {
+                const detail = data.detail || Object.values(data).flat().join(' ');
+                throw new Error(detail || 'Upload failed. Please try again.');
+            }
+            mediaMessage.textContent = data.message;
+            mediaMessage.classList.add('is-success');
+            await refreshPosts();
+            mediaForm.reset();
+            mediaPreviews.replaceChildren();
+            mediaObjectUrls.forEach(URL.revokeObjectURL);
+            mediaObjectUrls.length = 0;
+            window.setTimeout(() => mediaDialog.close(), 1300);
+        } catch (error) {
+            mediaError(error.message || 'Upload failed. Please try again.');
+        } finally {
+            mediaSubmit.disabled = false;
+            mediaSubmit.textContent = 'Continue';
+        }
+    });
+\n    initialize();
 })();
