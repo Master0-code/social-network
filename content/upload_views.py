@@ -110,5 +110,41 @@ class MyQueuedMediaView(APIView):
     permission_classes = (IsAuthenticated,)
 
     def get(self, request):
-        items = MediaAsset.objects.filter(owner=request.user, status=MediaAsset.Status.QUEUED).select_related("post")
+        items = MediaAsset.objects.filter(
+            owner=request.user,
+            status=MediaAsset.Status.QUEUED,
+        ).select_related("post")
         return Response(MediaAssetSerializer(items, many=True).data)
+
+    def post(self, request, media_id):
+        cutoff = timezone.now() - timedelta(minutes=5)
+        with transaction.atomic():
+            get_user_model().objects.select_for_update().get(pk=request.user.pk)
+            item = MediaAsset.objects.select_for_update().filter(
+                pk=media_id,
+                owner=request.user,
+                status=MediaAsset.Status.QUEUED,
+            ).select_related("post").first()
+            if item is None:
+                return Response({"detail": "Pending media item not found."}, status=404)
+
+            recent_count = MediaAsset.objects.filter(
+                owner=request.user,
+                created_at__gte=cutoff,
+                status=MediaAsset.Status.PUBLISHED,
+            ).count()
+            if recent_count >= 3:
+                return Response({
+                    "detail": "Your rolling 5-minute media limit has been reached. Try again after an earlier upload leaves the window."
+                }, status=429)
+
+            item.status = MediaAsset.Status.PUBLISHED
+            item.save(update_fields=("status",))
+            if not item.post.media.filter(status=MediaAsset.Status.QUEUED).exists():
+                item.post.status = Post.Status.PUBLISHED
+                item.post.save(update_fields=("status",))
+
+        return Response({
+            "message": "Your media item is now published.",
+            "media": MediaAssetSerializer(item).data,
+        })
