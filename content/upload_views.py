@@ -1,5 +1,9 @@
+import shutil
+import tempfile
 from datetime import timedelta
+from pathlib import Path
 
+from django.core.exceptions import ValidationError
 from django.db import transaction
 from django.utils import timezone
 from rest_framework import status
@@ -13,92 +17,95 @@ from .models import MediaAsset, Post
 from .upload_serializers import MediaAssetSerializer
 
 
+def inspect_video_compatible(upload):
+    # ffprobe requires a filesystem path; Django may keep small uploads in memory.
+    if hasattr(upload, "temporary_file_path"):
+        return inspect_upload(upload)
+    suffix = Path(upload.name).suffix
+    with tempfile.NamedTemporaryFile(suffix=suffix) as temp_file:
+        for chunk in upload.chunks():
+            temp_file.write(chunk)
+        temp_file.flush()
+        class PathUpload:
+            name = upload.name
+            def temporary_file_path(self):
+                return temp_file.name
+        return inspect_upload(PathUpload())
+
+
 class MediaUploadView(APIView):
     permission_classes = (IsAuthenticated,)
     parser_classes = (MultiPartParser, FormParser)
 
     def post(self, request):
-        files = request.FILES.getlist("files")
-        if not files and request.FILES.get("file"):
-            files = [request.FILES["file"]]
+        files = request.FILES.getlist("files") or ([request.FILES["file"]] if request.FILES.get("file") else [])
         if not files:
-            return Response(
-                {"files": ["Select at least one photo or video."]},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
+            return Response({"files": ["Select at least one photo or video."]}, status=400)
 
         caption = request.data.get("text", "").strip()
         location = request.data.get("location", "").strip()
-        if len(caption) > 5000:
-            return Response({"text": ["Caption must be 5000 characters or fewer."]},
-                            status=status.HTTP_400_BAD_REQUEST)
+        if len(caption) > 5000 or len(location) > 200:
+            return Response({"detail": "Caption or location is too long."}, status=400)
 
         inspected = []
         errors = []
         for upload in files:
             try:
-                media_type, metadata = inspect_upload(upload)
-                inspected.append((upload, media_type, metadata))
-            except Exception as exc:
+                suffix = Path(upload.name).suffix.lower()
+                if suffix in {".mp4", ".mov", ".m4v", ".webm"} and not hasattr(upload, "temporary_file_path"):
+                    upload_type, metadata = inspect_video_compatible(upload)
+                else:
+                    upload_type, metadata = inspect_upload(upload)
+                inspected.append((upload, upload_type, metadata))
+            except (ValidationError, OSError) as exc:
                 errors.append(f"{upload.name}: {exc}")
-
         if errors:
-            return Response({"files": errors}, status=status.HTTP_400_BAD_REQUEST)
+            return Response({"files": errors}, status=400)
 
         cutoff = timezone.now() - timedelta(minutes=5)
         with transaction.atomic():
             recent_count = MediaAsset.objects.filter(
                 owner=request.user,
                 created_at__gte=cutoff,
-                status__in=(MediaAsset.Status.PUBLISHED, MediaAsset.Status.QUEUED),
+                status=MediaAsset.Status.PUBLISHED,
             ).count()
-            remaining = max(0, 3 - recent_count)
-
-            post_status = Post.Status.PUBLISHED if len(inspected) <= remaining else Post.Status.DRAFT
+            available_slots = max(0, 3 - recent_count)
             post = Post.objects.create(
                 author=request.user,
                 body=caption,
                 location=location,
-                status=post_status,
+                status=Post.Status.PUBLISHED if len(inspected) <= available_slots else Post.Status.DRAFT,
             )
-
-            created_assets = []
+            assets = []
             for index, (upload, media_type, metadata) in enumerate(inspected):
-                queued = index >= remaining
+                queued = index >= available_slots
                 asset = MediaAsset.objects.create(
-                    owner=request.user,
-                    post=post,
-                    file=upload,
-                    media_type=media_type,
+                    owner=request.user, post=post, file=upload, media_type=media_type,
                     video_kind=metadata.get("video_kind", ""),
                     duration_seconds=metadata.get("duration_seconds"),
-                    width=metadata["width"],
-                    height=metadata["height"],
+                    width=metadata["width"], height=metadata["height"],
                     status=MediaAsset.Status.QUEUED if queued else MediaAsset.Status.PUBLISHED,
                 )
-                created_assets.append(asset)
+                assets.append(asset)
 
-        return Response(
-            {
-                "post_id": post.pk,
-                "post_status": post.status,
-                "message": (
-                    "Your post is published."
-                    if post.status == Post.Status.PUBLISHED
-                    else "Your media has been saved in Pending Uploads. It can be published after your 5-minute upload window allows it."
-                ),
-                "media": MediaAssetSerializer(created_assets, many=True, context={"request": request}).data,
-            },
-            status=status.HTTP_201_CREATED,
-        )
+        queued_count = sum(item.status == MediaAsset.Status.QUEUED for item in assets)
+        return Response({
+            "post_id": post.pk,
+            "post_status": post.status,
+            "published_count": len(assets) - queued_count,
+            "queued_count": queued_count,
+            "message": (
+                f"{queued_count} item(s) were saved in Pending Uploads because you reached "
+                "the limit of 3 media items in 5 minutes."
+                if queued_count else "Your post has been published."
+            ),
+            "media": MediaAssetSerializer(assets, many=True).data,
+        }, status=status.HTTP_201_CREATED)
 
 
 class MyQueuedMediaView(APIView):
     permission_classes = (IsAuthenticated,)
 
     def get(self, request):
-        items = MediaAsset.objects.filter(
-            owner=request.user,
-            status=MediaAsset.Status.QUEUED,
-        ).select_related("post")
-        return Response(MediaAssetSerializer(items, many=True, context={"request": request}).data)
+        items = MediaAsset.objects.filter(owner=request.user, status=MediaAsset.Status.QUEUED).select_related("post")
+        return Response(MediaAssetSerializer(items, many=True).data)
