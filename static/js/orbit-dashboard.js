@@ -330,6 +330,7 @@
             mediaMessage.textContent = data.message;
             mediaMessage.classList.add('is-success');
             await refreshPosts();
+            await refreshPendingMedia();
             mediaForm.reset();
             mediaPreviews.replaceChildren();
             mediaObjectUrls.forEach(URL.revokeObjectURL);
