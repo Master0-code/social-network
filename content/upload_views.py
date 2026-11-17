@@ -77,7 +77,6 @@ class MediaUploadView(APIView):
             get_user_model().objects.select_for_update().get(pk=request.user.pk)
             recent_count = MediaAsset.objects.filter(
                 owner=request.user,
-                created_at__gte=cutoff,
                 published_at__gte=cutoff,
                 status=MediaAsset.Status.PUBLISHED,
             ).count()
