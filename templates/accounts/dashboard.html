@@ -5,7 +5,7 @@
 
 {% block content %}
 <link rel="stylesheet" href="{% static 'css/orbit-dashboard.css' %}">
-<div class="orbit-shell" data-profile-url="/api/profile/me/" data-posts-url="/api/posts/mine/" data-create-post-url="/api/posts/">
+<div class="orbit-shell" data-profile-url="/api/profile/me/" data-posts-url="/api/posts/mine/" data-create-post-url="/api/posts/" data-media-upload-url="/api/posts/media/upload/" data-pending-media-url="/api/posts/media/pending/">
     <aside class="orbit-sidebar" aria-label="Main navigation">
         <a class="orbit-sidebar-brand" href="{% url 'dashboard' %}">Orbit<span>.</span></a>
         <a class="orbit-nav-link is-active" href="{% url 'dashboard' %}" aria-current="page"><span aria-hidden="true">⌂</span> Home</a>
@@ -18,7 +18,7 @@
                 <p class="orbit-eyebrow">YOUR COMMUNITY</p>
                 <h1>Your Orbit</h1>
             </div>
-            <button class="orbit-compose-shortcut" type="button" data-focus-composer>＋ <span>Post</span></button>
+            <button class="orbit-compose-shortcut" type="button" data-open-media-composer>＋ <span>Post</span></button>
         </header>
 
         <section class="orbit-profile-card" aria-labelledby="profile-name">
@@ -46,7 +46,7 @@
                 {% csrf_token %}
                 <label class="visually-hidden" for="post-text">What's on your mind?</label>
                 <textarea id="post-text" name="text" rows="4" maxlength="5000" placeholder="What's on your mind?" required></textarea>
-                <div class="orbit-composer-meta"><span>Text posts only</span><span data-character-count>0 / 5000</span></div>
+                <div class="orbit-composer-meta"><span>Text posts</span><span data-character-count>0 / 5000</span></div>
                 <div class="orbit-composer-options">
                     <label class="orbit-field-label" for="post-location"><span aria-hidden="true">⌖</span> Location <span class="optional-label">(optional)</span></label>
                     <input id="post-location" name="location" type="text" maxlength="120" placeholder="Add a place">
@@ -81,5 +81,18 @@
         <div class="orbit-rail-footer">A little more connected, every day.</div>
     </aside>
 </div>
-<script defer src="{% static 'js/orbit-dashboard.js' %}"></script>
+<dialog class="orbit-media-dialog" data-media-dialog aria-labelledby="media-dialog-title">
+<form method="dialog" class="orbit-dialog-top"><h2 id="media-dialog-title">Create a post</h2><button type="submit" aria-label="Close">×</button></form>
+<form data-media-upload-form>
+{% csrf_token %}
+<label for="media-caption">Caption</label>
+<textarea id="media-caption" name="text" maxlength="5000" rows="3" placeholder="What's happening?"></textarea>
+<label for="media-files">Choose photos or videos</label>
+<input id="media-files" name="files" type="file" accept="image/jpeg,image/png,image/webp,image/gif,video/mp4,video/quicktime,video/webm" multiple required>
+<p class="orbit-media-guidance">Photos and videos up to 1080p. Videos up to 3 minutes are automatically short-form; longer videos are long-form (maximum 1 hour). 4K and other media above 1080p are rejected.</p>
+<div class="orbit-media-previews" data-media-previews></div>
+<p class="orbit-form-message" data-media-message role="status" aria-live="polite"></p>
+<div class="orbit-dialog-actions"><button type="submit" class="orbit-submit" data-media-submit>Continue</button><button type="button" data-close-media>Cancel</button></div>
+</form>
+</dialog>\n<script defer src="{% static 'js/orbit-dashboard.js' %}"></script>
 {% endblock %}
