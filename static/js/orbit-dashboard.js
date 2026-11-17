@@ -109,7 +109,43 @@
         }).join('');
     };
 
-    const refreshPosts = async () => {
+
+    const pendingMediaList = document.querySelector('[data-pending-media-list]');
+    const refreshPendingMedia = async () => {
+        if (!pendingMediaList) return;
+        try {
+            const items = await request(shell.dataset.pendingMediaUrl);
+            if (!items.length) {
+                pendingMediaList.innerHTML = '<p class="orbit-media-guidance">No pending media.</p>';
+                return;
+            }
+            pendingMediaList.innerHTML = items.map((item) => {
+                const kind = item.media_type === 'video' ? (item.video_kind === 'short' ? 'Short-form video' : 'Long-form video') : 'Photo';
+                return `<div class="orbit-pending-item"><span>${escapeHtml(kind)} · ${Number(item.width)} × ${Number(item.height)}</span><button type="button" data-publish-media="${Number(item.id)}">Publish when available</button></div>`;
+            }).join('');
+        } catch (error) {
+            pendingMediaList.textContent = error.message;
+        }
+    };
+
+    pendingMediaList?.addEventListener('click', async (event) => {
+        const button = event.target.closest('[data-publish-media]');
+        if (!button) return;
+        button.disabled = true;
+        try {
+            const id = Number(button.dataset.publishMedia);
+            await request(`/api/posts/media/${id}/publish/`, {
+                method: 'POST',
+                headers: { 'X-CSRFToken': csrfToken() },
+            });
+            await refreshPendingMedia();
+            await refreshPosts();
+        } catch (error) {
+            button.disabled = false;
+            window.alert(error.message);
+        }
+    });
+\n    const refreshPosts = async () => {
         postList.innerHTML = '<div class="orbit-loading"><span class="orbit-spinner" aria-hidden="true"></span> Loading your posts…</div>';
         try { renderPosts(await request(shell.dataset.postsUrl)); }
         catch (error) {
