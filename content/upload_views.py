@@ -27,6 +27,7 @@ def inspect_video_compatible(upload):
         for chunk in upload.chunks():
             temp_file.write(chunk)
         temp_file.flush()
+        upload.seek(0)
         class PathUpload:
             name = upload.name
             def temporary_file_path(self):
