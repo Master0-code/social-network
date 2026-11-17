@@ -220,14 +220,14 @@
             heading.textContent = file.name;
             const detail = document.createElement('span');
             detail.textContent = 'Checking media…';
-            item.append(heading, detail);
+            detail.dataset.invalid = 'true';\n            item.append(heading, detail);
             mediaPreviews.append(item);
 
             if (file.type.startsWith('image/')) {
                 const image = new Image();
                 image.onload = () => {
                     const w = image.naturalWidth, h = image.naturalHeight;
-                    const valid = w <= 1920 && h <= 1920 && (w <= 1080 || h <= 1080 || w === h);
+                    const valid = w === h ? w <= 1080 : (w > h ? w <= 1920 && h <= 1080 : w <= 1080 && h <= 1920);
                     detail.textContent = valid ? `Photo · ${w} × ${h}` : `Rejected · ${w} × ${h} exceeds 1080p`;
                     detail.dataset.invalid = String(!valid);
                 };
@@ -239,7 +239,7 @@
                 video.onloadedmetadata = () => {
                     const w = video.videoWidth, h = video.videoHeight, duration = video.duration;
                     const kind = duration <= 180 ? 'Short-form' : 'Long-form';
-                    const valid = duration > 0 && duration <= 3600 && w <= 1920 && h <= 1920 && (w <= 1080 || h <= 1080 || w === h);
+                    const dimensionsValid = w === h ? w <= 1080 : (w > h ? w <= 1920 && h <= 1080 : w <= 1080 && h <= 1920);\n                    const valid = duration > 0 && duration <= 3600 && dimensionsValid;
                     detail.textContent = valid ? `${kind} · ${Math.floor(duration / 60)}m ${Math.round(duration % 60)}s · ${w} × ${h}` : `Rejected · maximum 1080p and 1 hour`;
                     detail.dataset.invalid = String(!valid);
                     video.removeAttribute('src');
