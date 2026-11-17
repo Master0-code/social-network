@@ -96,6 +96,15 @@
             const tagNames = Array.isArray(tags) ? tags.map((tag) => typeof tag === 'string' ? tag : first(tag, ['username', 'name'], '')).filter(Boolean) : [];
             const hideComments = Boolean(first(post, ['hide_comments', 'comments_disabled'], false));
             const hideLikes = Boolean(first(post, ['hide_like_counts', 'hide_likes'], false));
+            const mediaItems = Array.isArray(post.media) ? post.media : [];
+            const mediaMarkup = mediaItems.map((item) => {
+                const url = escapeHtml(item.url || '');
+                const dimensions = `${Number(item.width) || 0} × ${Number(item.height) || 0}`;
+                if (item.media_type === 'video') {
+                    return `<video class="orbit-post-media" controls preload="metadata" playsinline src="${url}" aria-label="${item.video_kind === 'short' ? 'Short-form' : 'Long-form'} video"></video><span class="orbit-media-meta">${escapeHtml(item.video_kind === 'short' ? 'Short-form video' : 'Long-form video')} · ${escapeHtml(dimensions)}</span>`;
+                }
+                return `<img class="orbit-post-media" src="${url}" alt="Post photo" loading="lazy"><span class="orbit-media-meta">${escapeHtml(dimensions)}</span>`;
+            }).join('');
             return `<article class="orbit-post-card"><div class="orbit-post-head"><div class="orbit-post-avatar" aria-hidden="true">${escapeHtml(initials(username))}</div><div class="orbit-post-author"><strong>${escapeHtml(username)}</strong><div class="orbit-post-date">${escapeHtml(dateLabel)}</div></div></div><p class="orbit-post-body">${escapeHtml(body)}</p>${location ? `<span class="orbit-post-location"><span aria-hidden="true">⌖</span>${escapeHtml(location)}</span>` : ''}${tagNames.length ? `<div class="orbit-post-tags"><span aria-hidden="true">＠</span>${tagNames.map(escapeHtml).join(', ')}</div>` : ''}${hideComments || hideLikes ? `<div class="orbit-post-options">${hideComments ? '<span>Comments off</span>' : ''}${hideLikes ? '<span>Like counts hidden</span>' : ''}</div>` : ''}</article>`;
         }).join('');
     };
