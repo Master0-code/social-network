@@ -97,6 +97,7 @@ class MediaUploadView(APIView):
                     duration_seconds=metadata.get("duration_seconds"),
                     width=metadata["width"], height=metadata["height"],
                     status=MediaAsset.Status.QUEUED if queued else MediaAsset.Status.PUBLISHED,
+                    published_at=None if queued else timezone.now(),
                 )
                 assets.append(asset)
 
