@@ -65,6 +65,7 @@ class MediaUploadView(APIView):
 
         cutoff = timezone.now() - timedelta(minutes=5)
         with transaction.atomic():
+            get_user_model().objects.select_for_update().get(pk=request.user.pk)
             recent_count = MediaAsset.objects.filter(
                 owner=request.user,
                 created_at__gte=cutoff,
