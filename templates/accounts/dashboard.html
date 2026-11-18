@@ -84,13 +84,19 @@
     </aside>
 </div>
 <dialog class="orbit-media-dialog" data-media-dialog aria-labelledby="media-dialog-title">
-<form method="dialog" class="orbit-dialog-top"><h2 id="media-dialog-title">Create a post</h2><button type="submit" aria-label="Close">×</button></form>
+<form method="dialog" class="orbit-dialog-top"><div><h2 id="media-dialog-title">Create a post</h2><p class="orbit-dialog-tagline">Share your vision with your Orbit.</p></div><button type="submit" aria-label="Close">×</button></form>
 <form data-media-upload-form>
 {% csrf_token %}
-<label for="media-caption">Caption</label>
-<textarea id="media-caption" name="text" maxlength="5000" rows="3" placeholder="What's happening?"></textarea>
-<label for="media-files">Choose photos or videos</label>
-<input id="media-files" name="files" type="file" accept="image/jpeg,image/png,image/webp,image/gif,video/mp4,video/quicktime,video/webm" multiple required>
+<label for="media-caption">Your message</label>
+<textarea id="media-caption" name="text" maxlength="5000" rows="3" placeholder="What's on your mind?"></textarea>
+<div class="orbit-media-picker">
+    <input id="media-files" name="files" type="file" accept="image/jpeg,image/png,image/webp,image/gif,video/mp4,video/quicktime,video/webm" multiple required>
+    <label class="orbit-media-dropzone" for="media-files">
+        <span class="orbit-media-dropzone-icon" aria-hidden="true">＋</span>
+        <strong>Add photos or videos</strong>
+        <span>Choose one or more moments to share</span>
+    </label>
+</div>
 <p class="orbit-media-guidance">Photos and videos up to 1080p. Videos up to 3 minutes are automatically short-form; longer videos are long-form (maximum 1 hour). 4K and other media above 1080p are rejected.</p>
 <div class="orbit-media-previews" data-media-previews></div>
 <p class="orbit-form-message" data-media-message role="status" aria-live="polite"></p>
