@@ -1,40 +1,91 @@
+
 (() => {
+    "use strict";
+
     const shell = document.querySelector(".orbit-shell");
     if (!shell) return;
+
+    // --------------------------------------------------
+    // Helpers
+    // --------------------------------------------------
 
     const csrf = () => {
         const input = document.querySelector(
             'input[name="csrfmiddlewaretoken"]'
         );
+
         if (input) return input.value;
 
         const cookie = document.cookie
             .split("; ")
             .find((item) => item.startsWith("csrftoken="));
 
-        return cookie ? decodeURIComponent(cookie.split("=")[1]) : "";
+        return cookie
+            ? decodeURIComponent(cookie.split("=")[1])
+            : "";
+    };
+
+    const getErrorMessage = (data, fallback) => {
+        if (!data) return fallback;
+
+        if (typeof data === "string") return data;
+
+        if (data.detail) {
+            return typeof data.detail === "string"
+                ? data.detail
+                : JSON.stringify(data.detail);
+        }
+
+        return Object.entries(data)
+            .map(([key, value]) => {
+                const message = Array.isArray(value)
+                    ? value.join(" ")
+                    : typeof value === "string"
+                        ? value
+                        : JSON.stringify(value);
+
+                return `${key}: ${message}`;
+            })
+            .join(" ") || fallback;
     };
 
     const request = async (url, options = {}) => {
+        const headers = {
+            "X-CSRFToken": csrf(),
+            ...(options.headers || {}),
+        };
+
+        if (
+            options.body &&
+            !(options.body instanceof FormData) &&
+            !headers["Content-Type"]
+        ) {
+            headers["Content-Type"] = "application/json";
+        }
+
         const response = await fetch(url, {
             credentials: "same-origin",
             ...options,
-            headers: {
-                ...(options.body && !(options.body instanceof FormData)
-                    ? { "Content-Type": "application/json" }
-                    : {}),
-                "X-CSRFToken": csrf(),
-                ...(options.headers || {}),
-            },
+            headers,
         });
 
-        const data = response.status === 204 ? null : await response.json();
+        let data = null;
+        const responseText = await response.text();
+
+        if (responseText) {
+            try {
+                data = JSON.parse(responseText);
+            } catch {
+                data = responseText;
+            }
+        }
 
         if (!response.ok) {
             throw new Error(
-                data?.detail ||
-                Object.values(data || {}).flat().join(" ") ||
-                `Request failed (${response.status})`
+                getErrorMessage(
+                    data,
+                    `Request failed (${response.status})`
+                )
             );
         }
 
@@ -59,8 +110,17 @@
             .join("")
             .toUpperCase();
 
-    const postsFrom = (data) =>
-        Array.isArray(data) ? data : (data?.results || []);
+    const postsFrom = (data) => {
+        if (Array.isArray(data)) return data;
+        if (Array.isArray(data?.results)) return data.results;
+        if (Array.isArray(data?.media)) return data.media;
+        if (Array.isArray(data?.items)) return data.items;
+        return [];
+    };
+
+    // --------------------------------------------------
+    // Dashboard tabs
+    // --------------------------------------------------
 
     const tabNames = {
         home: "Home",
@@ -71,20 +131,29 @@
     };
 
     const activateTab = (name) => {
+        if (!tabNames[name]) return;
+
         document.querySelectorAll("[data-tab]").forEach((button) => {
             const active = button.dataset.tab === name;
+
             button.classList.toggle("is-active", active);
-            button.setAttribute("aria-current", active ? "page" : "false");
+
+            if (active) {
+                button.setAttribute("aria-current", "page");
+            } else {
+                button.removeAttribute("aria-current");
+            }
         });
 
         document.querySelectorAll("[data-panel]").forEach((panel) => {
             const active = panel.dataset.panel === name;
+
             panel.hidden = !active;
             panel.classList.toggle("is-active", active);
         });
 
         const heading = document.querySelector("[data-page-title]");
-        if (heading) heading.textContent = tabNames[name] || "Home";
+        if (heading) heading.textContent = tabNames[name];
 
         if (name === "home") loadHome();
         if (name === "explore") loadExplore();
@@ -98,6 +167,10 @@
         });
     });
 
+    // --------------------------------------------------
+    // Post rendering
+    // --------------------------------------------------
+
     const renderFeed = (container, payload) => {
         if (!container) return;
 
@@ -108,47 +181,68 @@
                 <div class="orbit-empty">
                     <strong>Nothing to show yet.</strong>
                     <span>Check back later for new posts.</span>
-                </div>`;
+                </div>
+            `;
             return;
         }
 
         container.innerHTML = posts.map((post) => {
             const author = post.author || {};
             const username = author.username || "Orbit member";
-            const body = post.text || "";
+            const body = post.text || post.body || "";
             const location = post.location || "";
+
             const dateValue = post.created_at
                 ? new Date(post.created_at)
                 : null;
 
-            const dateLabel = dateValue &&
-                !Number.isNaN(dateValue.valueOf())
-                ? dateValue.toLocaleString()
-                : "Recently";
+            const dateLabel =
+                dateValue && !Number.isNaN(dateValue.valueOf())
+                    ? dateValue.toLocaleString()
+                    : "Recently";
 
-            const media = Array.isArray(post.media) ? post.media : [];
+            const media = Array.isArray(post.media)
+                ? post.media
+                : [];
 
             const mediaHTML = media.map((item) => {
-                const url = escapeHTML(item.file || item.url || "");
-                const dimensions =
-                    `${Number(item.width) || 0} × ${Number(item.height) || 0}`;
+                const mediaURL = escapeHTML(
+                    item.file || item.url || ""
+                );
+
+                const width = Number(item.width) || 0;
+                const height = Number(item.height) || 0;
+                const dimensions = `${width} × ${height}`;
 
                 if (item.media_type === "video") {
                     return `
-                        <video class="orbit-post-media"
-                               controls preload="metadata"
-                               playsinline src="${url}"></video>
-                        <span class="orbit-media-meta">
-                            ${escapeHTML(dimensions)}
-                        </span>`;
+                        <div class="orbit-post-media-wrapper">
+                            <video
+                                class="orbit-post-media"
+                                controls
+                                preload="metadata"
+                                playsinline
+                                src="${mediaURL}">
+                            </video>
+                            <span class="orbit-media-meta">
+                                ${escapeHTML(dimensions)}
+                            </span>
+                        </div>
+                    `;
                 }
 
                 return `
-                    <img class="orbit-post-media"
-                         src="${url}" alt="Post photo" loading="lazy">
-                    <span class="orbit-media-meta">
-                        ${escapeHTML(dimensions)}
-                    </span>`;
+                    <div class="orbit-post-media-wrapper">
+                        <img
+                            class="orbit-post-media"
+                            src="${mediaURL}"
+                            alt="Post photo"
+                            loading="lazy">
+                        <span class="orbit-media-meta">
+                            ${escapeHTML(dimensions)}
+                        </span>
+                    </div>
+                `;
             }).join("");
 
             const tags = Array.isArray(post.tagged_users)
@@ -156,13 +250,17 @@
                 : [];
 
             const tagsHTML = tags.length
-                ? `<div class="orbit-post-tags">
-                    @${tags.map((tag) =>
-                        escapeHTML(typeof tag === "string"
-                            ? tag
-                            : tag.username || "")
-                    ).join(", @")}
-                   </div>`
+                ? `
+                    <div class="orbit-post-tags">
+                        ${tags.map((tag) => {
+                            const tagName = typeof tag === "string"
+                                ? tag
+                                : tag.username || "";
+
+                            return `@${escapeHTML(tagName)}`;
+                        }).join(", ")}
+                    </div>
+                `
                 : "";
 
             return `
@@ -171,6 +269,7 @@
                         <div class="orbit-post-avatar">
                             ${escapeHTML(initials(username))}
                         </div>
+
                         <div class="orbit-post-author">
                             <strong>${escapeHTML(username)}</strong>
                             <div class="orbit-post-date">
@@ -179,34 +278,51 @@
                         </div>
                     </div>
 
-                    ${body
-                        ? `<p class="orbit-post-body">${escapeHTML(body)}</p>`
-                        : ""}
+                    ${
+                        body
+                            ? `<p class="orbit-post-body">${escapeHTML(body)}</p>`
+                            : ""
+                    }
 
                     ${mediaHTML}
 
-                    ${location
-                        ? `<span class="orbit-post-location">
-                            ⌖ ${escapeHTML(location)}
-                           </span>`
-                        : ""}
+                    ${
+                        location
+                            ? `
+                                <span class="orbit-post-location">
+                                    ${escapeHTML(location)}
+                                </span>
+                            `
+                            : ""
+                    }
 
                     ${tagsHTML}
-                </article>`;
+                </article>
+            `;
         }).join("");
     };
 
+    // --------------------------------------------------
+    // Home feed
+    // --------------------------------------------------
+
     let homeLoaded = false;
-    let exploreLoaded = false;
+    let homeLoading = false;
 
     const loadHome = async (force = false) => {
         const container = document.querySelector("[data-home-list]");
-        if (!container || (homeLoaded && !force)) return;
 
-        container.innerHTML = '<div class="orbit-loading">Loading your feed…</div>';
+        if (!container || homeLoading || (homeLoaded && !force)) {
+            return;
+        }
+
+        homeLoading = true;
+        container.innerHTML =
+            '<div class="orbit-loading">Loading your feed…</div>';
 
         try {
             const data = await request(shell.dataset.homeUrl);
+
             renderFeed(container, data);
             homeLoaded = true;
         } catch (error) {
@@ -214,18 +330,38 @@
                 <div class="orbit-empty">
                     <strong>Could not load your Home feed.</strong>
                     <span>${escapeHTML(error.message)}</span>
-                </div>`;
+                </div>
+            `;
+        } finally {
+            homeLoading = false;
         }
     };
 
+    // --------------------------------------------------
+    // Explore feed
+    // --------------------------------------------------
+
+    let exploreLoaded = false;
+    let exploreLoading = false;
+
     const loadExplore = async (force = false) => {
         const container = document.querySelector("[data-explore-list]");
-        if (!container || (exploreLoaded && !force)) return;
 
-        container.innerHTML = '<div class="orbit-loading">Finding posts…</div>';
+        if (
+            !container ||
+            exploreLoading ||
+            (exploreLoaded && !force)
+        ) {
+            return;
+        }
+
+        exploreLoading = true;
+        container.innerHTML =
+            '<div class="orbit-loading">Finding posts…</div>';
 
         try {
             const data = await request(shell.dataset.exploreUrl);
+
             renderFeed(container, data);
             exploreLoaded = true;
         } catch (error) {
@@ -233,7 +369,10 @@
                 <div class="orbit-empty">
                     <strong>Could not load Explore.</strong>
                     <span>${escapeHTML(error.message)}</span>
-                </div>`;
+                </div>
+            `;
+        } finally {
+            exploreLoading = false;
         }
     };
 
@@ -243,11 +382,17 @@
     document.querySelector("[data-refresh-explore]")
         ?.addEventListener("click", () => loadExplore(true));
 
-    // Profile details and profile editor
+    // --------------------------------------------------
+    // Profile
+    // --------------------------------------------------
+
     let profileLoaded = false;
+    let profileLoading = false;
 
     const loadProfile = async (force = false) => {
-        if (profileLoaded && !force) return;
+        if (profileLoading || (profileLoaded && !force)) return;
+
+        profileLoading = true;
 
         try {
             const profile = await request(shell.dataset.profileUrl);
@@ -255,39 +400,91 @@
             const username = profile.username || "Orbit member";
             const bio = profile.bio || "";
 
-            document.querySelector("[data-profile-username]").textContent =
-                username;
+            const usernameElement = document.querySelector(
+                "[data-profile-username]"
+            );
 
-            document.querySelector("[data-profile-bio]").textContent =
-                bio || "No bio added yet.";
+            const bioElement = document.querySelector(
+                "[data-profile-bio]"
+            );
 
-            document.querySelector("[data-followers-count]").textContent =
-                profile.followers_count ?? 0;
+            const followersElement = document.querySelector(
+                "[data-followers-count]"
+            );
 
-            document.querySelector("[data-following-count]").textContent =
-                profile.following_count ?? 0;
+            const followingElement = document.querySelector(
+                "[data-following-count]"
+            );
 
-            document.querySelector("[data-avatar-initials]").textContent =
-                initials(username);
+            const initialsElement = document.querySelector(
+                "[data-avatar-initials]"
+            );
+
+            if (usernameElement) {
+                usernameElement.textContent = username;
+            }
+
+            if (bioElement) {
+                bioElement.textContent = bio || "No bio added yet.";
+            }
+
+            if (followersElement) {
+                followersElement.textContent =
+                    profile.followers_count ?? 0;
+            }
+
+            if (followingElement) {
+                followingElement.textContent =
+                    profile.following_count ?? 0;
+            }
+
+            if (initialsElement) {
+                initialsElement.textContent = initials(username);
+            }
 
             const firstName = document.querySelector(
                 "#profile-first-name"
             );
+
             const lastName = document.querySelector(
                 "#profile-last-name"
             );
-            const bioInput = document.querySelector("#profile-bio-input");
 
-            if (firstName) firstName.value = profile.first_name || "";
-            if (lastName) lastName.value = profile.last_name || "";
-            if (bioInput) bioInput.value = bio;
+            const bioInput = document.querySelector(
+                "#profile-bio-input"
+            );
+
+            if (firstName) {
+                firstName.value = profile.first_name || "";
+            }
+
+            if (lastName) {
+                lastName.value = profile.last_name || "";
+            }
+
+            if (bioInput) {
+                bioInput.value = bio;
+            }
 
             profileLoaded = true;
         } catch (error) {
-            document.querySelector("[data-profile-username]").textContent =
-                "Profile unavailable";
-            document.querySelector("[data-profile-bio]").textContent =
-                error.message;
+            const usernameElement = document.querySelector(
+                "[data-profile-username]"
+            );
+
+            const bioElement = document.querySelector(
+                "[data-profile-bio]"
+            );
+
+            if (usernameElement) {
+                usernameElement.textContent = "Profile unavailable";
+            }
+
+            if (bioElement) {
+                bioElement.textContent = error.message;
+            }
+        } finally {
+            profileLoading = false;
         }
     };
 
@@ -295,12 +492,12 @@
 
     document.querySelector("[data-edit-profile]")
         ?.addEventListener("click", () => {
-            editor.hidden = !editor.hidden;
+            if (editor) editor.hidden = !editor.hidden;
         });
 
     document.querySelector("[data-cancel-profile-edit]")
         ?.addEventListener("click", () => {
-            editor.hidden = true;
+            if (editor) editor.hidden = true;
         });
 
     document.querySelector("[data-profile-form]")
@@ -308,8 +505,13 @@
             event.preventDefault();
 
             const form = event.currentTarget;
-            const message = document.querySelector("[data-profile-message]");
-            const submit = form.querySelector('button[type="submit"]');
+            const message = document.querySelector(
+                "[data-profile-message]"
+            );
+
+            const submit = form.querySelector(
+                'button[type="submit"]'
+            );
 
             const payload = {
                 first_name: form.elements.first_name.value.trim(),
@@ -318,7 +520,8 @@
             };
 
             submit.disabled = true;
-            message.textContent = "Saving…";
+
+            if (message) message.textContent = "Saving…";
 
             try {
                 await request(shell.dataset.profileUrl, {
@@ -326,20 +529,34 @@
                     body: JSON.stringify(payload),
                 });
 
-                message.textContent = "Profile updated.";
+                if (message) {
+                    message.textContent = "Profile updated.";
+                }
+
                 await loadProfile(true);
-                editor.hidden = true;
+
+                if (editor) editor.hidden = true;
             } catch (error) {
-                message.textContent = error.message;
+                if (message) message.textContent = error.message;
             } finally {
                 submit.disabled = false;
             }
         });
 
+    // --------------------------------------------------
     // Pending uploads
+    // --------------------------------------------------
+
+    let pendingLoading = false;
+
     const loadPending = async () => {
-        const container = document.querySelector("[data-pending-media-list]");
-        if (!container) return;
+        const container = document.querySelector(
+            "[data-pending-media-list]"
+        );
+
+        if (!container || pendingLoading) return;
+
+        pendingLoading = true;
 
         container.innerHTML =
             '<p class="orbit-media-guidance">Loading pending uploads…</p>';
@@ -348,7 +565,10 @@
             const data = await request(shell.dataset.pendingMediaUrl);
             const items = postsFrom(data);
 
-            const count = document.querySelector("[data-pending-count]");
+            const count = document.querySelector(
+                "[data-pending-count]"
+            );
+
             if (count) count.textContent = items.length;
 
             if (!items.length) {
@@ -356,43 +576,64 @@
                     <div class="orbit-empty">
                         <strong>No pending uploads.</strong>
                         <span>Your upload queue is currently empty.</span>
-                    </div>`;
+                    </div>
+                `;
                 return;
             }
 
             container.innerHTML = items.map((item) => {
                 const type = item.media_type === "video"
-                    ? (item.video_kind === "short"
-                        ? "Short-form video"
-                        : "Long-form video")
+                    ? (
+                        item.video_kind === "short"
+                            ? "Short-form video"
+                            : "Long-form video"
+                    )
                     : "Photo";
+
+                const width = Number(item.width) || 0;
+                const height = Number(item.height) || 0;
 
                 return `
                     <article class="orbit-pending-item">
                         <div>
                             <strong>${escapeHTML(type)}</strong>
-                            <span>
-                                ${Number(item.width)} × ${Number(item.height)}
-                            </span>
+                            <span>${width} × ${height}</span>
                         </div>
-                        <button type="button"
-                                data-publish-media="${Number(item.id)}">
+
+                        <button
+                            type="button"
+                            data-publish-media="${Number(item.id)}">
                             Publish
                         </button>
-                    </article>`;
+                    </article>
+                `;
             }).join("");
         } catch (error) {
-            container.textContent = error.message;
+            container.innerHTML = `
+                <div class="orbit-empty">
+                    <strong>Could not load pending uploads.</strong>
+                    <span>${escapeHTML(error.message)}</span>
+                </div>
+            `;
+        } finally {
+            pendingLoading = false;
         }
     };
 
     document.querySelector("[data-pending-media-list]")
         ?.addEventListener("click", async (event) => {
-            const button = event.target.closest("[data-publish-media]");
-            if (!button) return;
+            const button = event.target.closest(
+                "[data-publish-media]"
+            );
+
+            if (!button || button.disabled) return;
 
             const id = Number(button.dataset.publishMedia);
+
+            if (!Number.isInteger(id) || id <= 0) return;
+
             button.disabled = true;
+            button.textContent = "Publishing…";
 
             try {
                 await request(
@@ -402,21 +643,243 @@
 
                 await loadPending();
                 await loadHome(true);
+                await loadExplore(true);
             } catch (error) {
                 window.alert(error.message);
                 button.disabled = false;
+                button.textContent = "Publish";
             }
         });
 
-    // Refresh pending count after the existing media uploader completes.
-    document.querySelector("[data-media-upload-form]")
-        ?.addEventListener("submit", () => {
-            window.setTimeout(loadPending, 1800);
+    // --------------------------------------------------
+    // Unified post composer
+    // --------------------------------------------------
+
+    const mediaDialog = document.querySelector(
+        "[data-media-dialog]"
+    );
+
+    const mediaForm = document.querySelector(
+        "[data-media-upload-form]"
+    );
+
+    const mediaFileInput = document.querySelector("#media-files");
+
+    const mediaCaption = document.querySelector("#media-caption");
+
+    const mediaPreviews = document.querySelector(
+        "[data-media-previews]"
+    );
+
+    const mediaMessage = document.querySelector(
+        "[data-media-message]"
+    );
+
+    const mediaSubmit = document.querySelector(
+        "[data-media-submit]"
+    );
+
+    let previewURLs = [];
+
+    const clearMediaPreviews = () => {
+        previewURLs.forEach((url) => URL.revokeObjectURL(url));
+        previewURLs = [];
+
+        if (mediaPreviews) {
+            mediaPreviews.innerHTML = "";
+        }
+    };
+
+    const showMediaMessage = (message, isError = false) => {
+        if (!mediaMessage) return;
+
+        mediaMessage.textContent = message;
+        mediaMessage.classList.toggle("is-error", isError);
+    };
+
+    // Open composer
+    document.querySelectorAll("[data-open-media-composer]")
+        .forEach((button) => {
+            button.addEventListener("click", () => {
+                if (!mediaDialog) {
+                    console.error("Orbit composer dialog was not found.");
+                    return;
+                }
+
+                if (!mediaDialog.open) {
+                    mediaDialog.showModal();
+                }
+
+                window.setTimeout(() => {
+                    mediaCaption?.focus();
+                }, 0);
+            });
         });
 
+    // Close composer
+    document.querySelectorAll("[data-close-media]")
+        .forEach((button) => {
+            button.addEventListener("click", () => {
+                mediaDialog?.close();
+            });
+        });
+
+    // Close on backdrop click
+    mediaDialog?.addEventListener("click", (event) => {
+        if (event.target === mediaDialog) {
+            mediaDialog.close();
+        }
+    });
+
+    // Clear previews when the dialog closes
+    mediaDialog?.addEventListener("close", () => {
+        clearMediaPreviews();
+    });
+
+    // Media previews
+    mediaFileInput?.addEventListener("change", () => {
+        clearMediaPreviews();
+
+        const files = Array.from(mediaFileInput.files || []);
+
+        if (!files.length || !mediaPreviews) return;
+
+        files.forEach((file) => {
+            const url = URL.createObjectURL(file);
+            previewURLs.push(url);
+
+            const preview = document.createElement("div");
+            preview.className = "orbit-media-preview";
+
+            const isVideo = file.type.startsWith("video/");
+
+            const mediaElement = document.createElement(
+                isVideo ? "video" : "img"
+            );
+
+            mediaElement.className = "orbit-media-preview-content";
+            mediaElement.src = url;
+
+            if (isVideo) {
+                mediaElement.controls = true;
+                mediaElement.muted = true;
+                mediaElement.playsInline = true;
+            } else {
+                mediaElement.alt = file.name;
+            }
+
+            const details = document.createElement("span");
+            details.className = "orbit-media-preview-name";
+            details.textContent = file.name;
+
+            preview.append(mediaElement, details);
+            mediaPreviews.appendChild(preview);
+        });
+    });
+
+    // Submit post
+    mediaForm?.addEventListener("submit", async (event) => {
+        event.preventDefault();
+
+        if (!mediaForm || !mediaSubmit) return;
+
+        const uploadURL = shell.dataset.mediaUploadUrl;
+
+        if (!uploadURL) {
+            showMediaMessage(
+                "The media upload endpoint is not configured.",
+                true
+            );
+            return;
+        }
+
+        const text = mediaCaption?.value.trim() || "";
+        const files = Array.from(mediaFileInput?.files || []);
+
+        if (!text && files.length === 0) {
+            showMediaMessage(
+                "Write something or select at least one photo or video.",
+                true
+            );
+            return;
+        }
+
+        const formData = new FormData(mediaForm);
+
+        // Send both names for compatibility with the current
+        // frontend/backend field naming.
+        formData.set("text", text);
+        formData.set("caption", text);
+
+        // Include optional fields if they are added to the form.
+        const locationInput = mediaForm.querySelector(
+            '[name="location"]'
+        );
+
+        if (locationInput) {
+            formData.set("location", locationInput.value.trim());
+        }
+
+        const hideCommentsInput = mediaForm.querySelector(
+            '[name="hide_comments"]'
+        );
+
+        if (hideCommentsInput) {
+            formData.set(
+                "hide_comments",
+                String(hideCommentsInput.checked)
+            );
+        }
+
+        const hideLikeCountsInput = mediaForm.querySelector(
+            '[name="hide_like_counts"]'
+        );
+
+        if (hideLikeCountsInput) {
+            formData.set(
+                "hide_like_counts",
+                String(hideLikeCountsInput.checked)
+            );
+        }
+
+        mediaSubmit.disabled = true;
+        mediaSubmit.textContent = "Publishing…";
+        showMediaMessage("Uploading your post…");
+
+        try {
+            await request(uploadURL, {
+                method: "POST",
+                body: formData,
+            });
+
+            showMediaMessage("Post submitted successfully.");
+
+            mediaForm.reset();
+            clearMediaPreviews();
+
+            homeLoaded = false;
+            exploreLoaded = false;
+
+            await Promise.all([
+                loadPending(),
+                loadHome(true),
+                loadExplore(true),
+            ]);
+
+            mediaDialog?.close();
+        } catch (error) {
+            showMediaMessage(error.message, true);
+        } finally {
+            mediaSubmit.disabled = false;
+            mediaSubmit.textContent = "Continue";
+        }
+    });
+
+    // --------------------------------------------------
     // Initial page load
+    // --------------------------------------------------
+
     loadHome();
     loadProfile();
     loadPending();
 })();
-
