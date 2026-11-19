@@ -16,6 +16,8 @@ class MyProfileSerializer(serializers.ModelSerializer):
         fields = (
             "id",
             "username",
+            "first_name",
+            "last_name",
             "bio",
             "profile_picture",
             "followers_count",
