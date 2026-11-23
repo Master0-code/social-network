@@ -29,14 +29,16 @@ if not SECRET_KEY:
 # SECURITY WARNING: don't run with debug turned on in production!
 DEBUG = os.environ.get("DEBUG", "False").lower() == "true"
 
-ALLOWED_HOSTS = [
-    "localhost",
-    "127.0.0.1",
-    ".vercel.app",
-]
-CSRF_TRUSTED_ORIGINS = [
-    "https://*.vercel.app",
-]
+ALLOWED_HOSTS = ["localhost", "127.0.0.1", ".vercel.app"] + [h.strip() for h in os.environ.get("ALLOWED_HOSTS_EXTRA", "").split(",") if h.strip()]
+CSRF_TRUSTED_ORIGINS = ["https://*.vercel.app"] + [o.strip() for o in os.environ.get("CSRF_TRUSTED_ORIGINS_EXTRA", "").split(",") if o.strip()]
+
+# Cross-origin React frontend (Vercel) calling this Django API with session cookies.
+CORS_ALLOWED_ORIGINS = [o.strip() for o in os.environ.get("CORS_ALLOWED_ORIGINS", "").split(",") if o.strip()]
+CORS_ALLOW_CREDENTIALS = True
+SESSION_COOKIE_SAMESITE = os.environ.get("SESSION_COOKIE_SAMESITE", "Lax" if DEBUG else "None")
+CSRF_COOKIE_SAMESITE = os.environ.get("CSRF_COOKIE_SAMESITE", "Lax" if DEBUG else "None")
+SESSION_COOKIE_SECURE = os.environ.get("SESSION_COOKIE_SECURE", "False" if DEBUG else "True").lower() == "true"
+CSRF_COOKIE_SECURE = os.environ.get("CSRF_COOKIE_SECURE", "False" if DEBUG else "True").lower() == "true"
 # Application definition
 
 
