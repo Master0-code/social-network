@@ -13,10 +13,16 @@ https://docs.djangoproject.com/en/6.1/ref/settings/
 from pathlib import Path
 from dotenv import load_dotenv #thing needed to load the initial data from the file. (dont know if it is needed or not in the application)
 import os
+import sys
 
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
 BASE_DIR = Path(__file__).resolve().parent.parent
 load_dotenv(BASE_DIR / ".env")
+
+# The API's social features live in this repository subdirectory. Add it before
+# Django imports installed apps so the `content` app resolves to its real code.
+SOCIAL_APP_ROOT = BASE_DIR / "social-network"
+sys.path.insert(0, str(SOCIAL_APP_ROOT))
 
 # Quick-start development settings - unsuitable for production
 # See https://docs.djangoproject.com/en/6.1/howto/deployment/checklist/
@@ -54,6 +60,7 @@ INSTALLED_APPS = [
     "rest_framework",
     "corsheaders",
     "accounts",
+    "content",
 ]
 
 
@@ -145,6 +152,8 @@ USE_TZ = True
 # https://docs.djangoproject.com/en/6.1/howto/static-files/
 
 STATIC_URL = 'static/'
+MEDIA_URL = "/media/"
+MEDIA_ROOT = BASE_DIR / "media"
 
 
 # Email

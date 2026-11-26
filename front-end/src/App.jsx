@@ -1,5 +1,14 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
+  createCommunity,
+  createPost,
+  getCommunities,
+  getHomeFeed,
+  joinCommunity,
+  leaveCommunity,
+  uploadMedia,
+} from "./api.js";
+import {
   Activity,
   ArrowDownLeft,
   ArrowLeft,
@@ -22,7 +31,6 @@ import {
   FileImage,
   Flag,
   Globe2,
-  GraduationCap,
   Hash,
   Heart,
   Home,
@@ -165,6 +173,13 @@ function App({ user, onLogout }) {
     };
   }, []);
   const [posts, setPosts] = useState([]);
+  const [postsLoading, setPostsLoading] = useState(true);
+  const [postError, setPostError] = useState("");
+  const [publishing, setPublishing] = useState(false);
+  const [communities, setCommunities] = useState([]);
+  const [communitySearch, setCommunitySearch] = useState("");
+  const [communitiesLoading, setCommunitiesLoading] = useState(false);
+  const [communityError, setCommunityError] = useState("");
   const [composer, setComposer] = useState(false);
   const [search, setSearch] = useState("");
   const [query, setQuery] = useState("");
@@ -177,7 +192,6 @@ function App({ user, onLogout }) {
   const [chatText, setChatText] = useState("");
   const [chatHistory, setChatHistory] = useState({});
   const [followed, setFollowed] = useState([]);
-  const [joined, setJoined] = useState([]);
   const [commentTarget, setCommentTarget] = useState(null);
   const [commentText, setCommentText] = useState("");
   const [settings, setSettings] = useState(() =>
@@ -188,12 +202,79 @@ function App({ user, onLogout }) {
       compact: false,
     }),
   );
+  
   const [profileEdit, setProfileEdit] = useState(false);
+
+  const mapPost = (post) => ({
+    ...post,
+    user: post.author?.username || "Orbit member",
+    handle: post.author?.username || "member",
+    text: post.text || "",
+    time: new Date(post.created_at).toLocaleString(),
+    scope: "Public",
+    tags: post.tagged_users || [],
+    likes: 0,
+    comments: [],
+    liked: false,
+    saved: false,
+    hideLikes: post.hide_like_counts,
+    hideComments: post.hide_comments,
+    image: post.media?.[0]?.url || null,
+  });
+
+  const refreshPosts = async () => {
+    setPostsLoading(true);
+    setPostError("");
+    try {
+      const result = await getHomeFeed();
+      const items = Array.isArray(result) ? result : result.results || [];
+      setPosts(items.map(mapPost));
+    } catch (error) {
+      setPostError(error.message || "Could not load posts.");
+    } finally {
+      setPostsLoading(false);
+    }
+  };
+
+  useEffect(() => { refreshPosts(); }, []);
+
+  useEffect(() => {
+    if (active !== "Groups") return;
+    let cancelled = false;
+    setCommunitiesLoading(true);
+    setCommunityError("");
+    getCommunities(communitySearch)
+      .then((items) => { if (!cancelled) setCommunities(items); })
+      .catch((error) => { if (!cancelled) setCommunityError(error.message || "Could not load communities."); })
+      .finally(() => { if (!cancelled) setCommunitiesLoading(false); });
+    return () => { cancelled = true; };
+  }, [active, communitySearch]);
+
+  const handleCreateCommunity = async (community) => {
+    try {
+      const created = await createCommunity(community);
+      setCommunities((items) => [created, ...items]);
+      toast("Community created.");
+    } catch (error) {
+      toast(error.message || "Could not create the community.");
+    }
+  };
+
+  const handleCommunityMembership = async (community) => {
+    try {
+      const result = community.joined
+        ? await leaveCommunity(community.id)
+        : await joinCommunity(community.id);
+      setCommunities((items) => items.map((item) => item.id === community.id ? result.community : item));
+    } catch (error) {
+      toast(error.message || "Could not update membership.");
+    }
+  };
+  
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
     localStorage.setItem("orbit-theme", JSON.stringify(theme));
   }, [theme]);
-
   useEffect(() => {
     localStorage.setItem("orbit-settings", JSON.stringify(settings));
   }, [settings]);
@@ -214,10 +295,7 @@ function App({ user, onLogout }) {
               .join(" ")
               .toLowerCase()
               .includes(query.toLowerCase())) &&
-          (filter === "For you" ||
-            (filter === "Campus"
-              ? p.scope === "Campus"
-              : p.scope === "Public")),
+          (filter === "For you" || p.scope === "Public"),
       ),
     [posts, active, query, filter],
   );
@@ -272,11 +350,11 @@ function App({ user, onLogout }) {
         </button>
         <button className="workspace-switch">
           <span className="workspace-icon">
-            <GraduationCap size={17} />
+            <Users size={17} />
           </span>
           <span>
-            <b>Campus workspace</b>
-            <small>Campus space</small>
+            <b>Orbit</b>
+            <small>Your social network</small>
           </span>
           <ChevronDown size={15} />
         </button>
@@ -289,7 +367,7 @@ function App({ user, onLogout }) {
               onClick={() => navigate(id)}
             >
               <Icon size={19} />
-              <span>{id}</span>
+              <span>{id === "Groups" ? "Communities" : id}</span>
               {badge && <em>{badge}</em>}
             </button>
           ))}
@@ -298,7 +376,7 @@ function App({ user, onLogout }) {
           YOUR SPACE{" "}
           <button
             onClick={() =>
-              toast("Community creation is coming with backend integration")
+              navigate("Groups")
             }
           >
             <Plus size={15} />
@@ -312,7 +390,7 @@ function App({ user, onLogout }) {
             <b>Make your space</b>
             <p>Build a community around what matters.</p>
             <button onClick={() => navigate("Groups")}>
-              Explore groups <ArrowRight size={14} />
+              Explore communities <ArrowRight size={14} />
             </button>
           </div>
           <button
@@ -392,13 +470,13 @@ function App({ user, onLogout }) {
               <section className="welcome-row">
                 <div>
                   <div className="eyebrow">
-                    <span className="live-dot" /> YOUR CAMPUS, YOUR COMMUNITY
+                    <span className="live-dot" /> YOUR ORBIT
                   </div>
                   <h1>
                     Good afternoon, {displayName}
                     <span className="wave">✳</span>
                   </h1>
-                  <p>Here’s what’s happening around your orbit today.</p>
+                  <p>Share updates and see what your community is posting.</p>
                 </div>
                 <button
                   className="primary-button"
@@ -411,7 +489,7 @@ function App({ user, onLogout }) {
                 <section className="feed-column">
                   <div className="story-strip">
                     <div className="story-heading">
-                      <b>Campus circles</b>
+                      <b>Your communities</b>
                       <button onClick={() => navigate("Groups")}>
                         View all <ArrowRight size={14} />
                       </button>
@@ -455,7 +533,7 @@ function App({ user, onLogout }) {
                   </div>
                   <div className="feed-toolbar">
                     <div className="feed-tabs">
-                      {["For you", "Campus", "Public"].map((x) => (
+                      {["For you", "Public"].map((x) => (
                         <button
                           key={x}
                           className={filter === x ? "active" : ""}
@@ -474,6 +552,8 @@ function App({ user, onLogout }) {
                       <ListFilter size={16} /> Filter
                     </button>
                   </div>
+                  {postError && <div className="auth-error" role="alert">{postError} <button onClick={refreshPosts}>Retry</button></div>}
+                  {postsLoading ? <div className="empty-state">Loading posts…</div> : null}
                   {filteredPosts.length ? (
                     filteredPosts.map((p) => (
                       <PostCard
@@ -499,7 +579,7 @@ function App({ user, onLogout }) {
                         onProfile={() => navigate("Profile")}
                       />
                     ))
-                  ) : (
+                  ) : !postsLoading && !postError ? (
                     <div className="empty-state">
                       <Bookmark size={26} />
                       <b>Nothing here yet</b>
@@ -513,39 +593,25 @@ function App({ user, onLogout }) {
                         Clear filters
                       </button>
                     </div>
-                  )}
+                  ) : null}
                 </section>
                 <aside className="right-rail">
                   <div className="rail-card campus-card">
                     <div className="rail-card-head">
                       <span className="campus-symbol">
-                        <GraduationCap size={18} />
+                        <Users size={18} />
                       </span>
                       <span className="privacy-chip">
-                        <Shield size={12} /> Campus space
+                        <Shield size={12} /> Your communities
                       </span>
                     </div>
-                    <h3>Your campus, connected.</h3>
-                    <p>A shared space for students, clubs and campus life.</p>
-                    <div className="campus-stats">
-                      <div>
-                        <b>0</b>
-                        <small>Members</small>
-                      </div>
-                      <div>
-                        <b>0</b>
-                        <small>Communities</small>
-                      </div>
-                      <div>
-                        <b>0</b>
-                        <small>Today</small>
-                      </div>
-                    </div>
+                    <h3>You’re not in a community yet.</h3>
+                    <p>Create a community or find one to join and build your orbit.</p>
                     <button
                       className="rail-link"
                       onClick={() => navigate("Groups")}
                     >
-                      Explore campus <ArrowRight size={14} />
+                      Explore communities <ArrowRight size={14} />
                     </button>
                   </div>
                   <div className="rail-card">
@@ -585,10 +651,7 @@ function App({ user, onLogout }) {
                       <Zap size={16} />
                     </div>
                     <p className="trending-empty">
-                      Trending topics will appear here when a hashtag reaches
-                      100 posts. This is for developers. if you are the
-                      developer, work on this first... tweak front end and back
-                      end too... if you need too...
+                      Trending topics from the Orbit community will appear here.
                     </p>
                   </div>
                   <footer className="rail-footer">
@@ -723,7 +786,15 @@ function App({ user, onLogout }) {
             </div>
           )}
           {active === "Groups" && (
-            <Groups joined={joined} setJoined={setJoined} toast={toast} />
+            <Groups
+              communities={communities}
+              loading={communitiesLoading}
+              error={communityError}
+              search={communitySearch}
+              setSearch={setCommunitySearch}
+              onCreate={handleCreateCommunity}
+              onMembership={handleCommunityMembership}
+            />
           )}
           {active === "Bookmarks" && (
             <>
@@ -772,7 +843,7 @@ function App({ user, onLogout }) {
             <Profile
               user={user}
               posts={posts}
-              onEdit={() => toast("Profile editing is not connected yet.")}
+              onEdit={() => setProfileEdit(true)}
               tab={profileTab}
               setTab={setProfileTab}
               onPost={() => navigate("Home")}
@@ -808,22 +879,51 @@ function App({ user, onLogout }) {
             onClick={() => navigate(id)}
           >
             <Icon size={20} />
-            <small>{id}</small>
+            <small>{id === "Groups" ? "Communities" : id}</small>
           </button>
         ))}
       </nav>
       {composer && (
-        <Composer
-          onClose={() => setComposer(false)}
-          onPublish={(data) => {
-            setComposer(false);
-            toast(
-              "Post API is not implemented on the backend yet. Nothing was published.",
-            );
-          }}
-          toast={toast}
-        />
-      )}
+  <Composer
+    user={user}
+    displayName={displayName}
+    handle={handle}
+    initials={initials}
+    onClose={() => setComposer(false)}
+    publishing={publishing}
+    onPublish={async (data) => {
+      setPublishing(true);
+      try {
+        if (data.files.length) {
+          const form = new FormData();
+          data.files.forEach((file) => form.append("files", file));
+          form.append("text", data.text);
+          form.append("location", data.location);
+          form.append("hide_like_counts", String(data.hideLikes));
+          form.append("hide_comments", String(data.hideComments));
+          const result = await uploadMedia(form);
+          await refreshPosts();
+          toast(result.message || "Media post uploaded.");
+        } else {
+          const savedPost = await createPost({
+            text: data.text,
+            location: data.location,
+            hide_like_counts: data.hideLikes,
+            hide_comments: data.hideComments,
+          });
+          setPosts((current) => [mapPost(savedPost), ...current]);
+          toast("Post published.");
+        }
+        setComposer(false);
+      } catch (error) {
+        toast(error.message || "Could not publish your post.");
+      } finally {
+        setPublishing(false);
+      }
+    }}
+    toast={toast}
+  />
+)}
       {commentTarget && (
         <div
           className="modal-backdrop"
@@ -884,6 +984,15 @@ function App({ user, onLogout }) {
         </div>
       )}
 
+      {profileEdit && (
+  <ProfileEditor
+    user={user}
+    displayName={displayName}
+    onClose={() => setProfileEdit(false)}
+    toast={toast}
+  />
+)}
+      
       {notice && (
         <div className="toast">
           <Check size={16} />
@@ -987,9 +1096,18 @@ function PostCard({ post: p, onLike, onSave, onComment, onShare, onProfile }) {
     </article>
   );
 }
-function Composer({ onClose, onPublish, toast }) {
+function Composer({
+  user,
+  displayName,
+  handle,
+  initials,
+  onClose,
+  onPublish,
+  publishing,
+  toast,
+}) {
   const [text, setText] = useState("");
-  const [scope, setScope] = useState("Campus");
+  const [scope, setScope] = useState("Public");
   const [location, setLocation] = useState("");
   const [tags, setTags] = useState("");
   const [audience, setAudience] = useState("Everyone");
@@ -1000,41 +1118,61 @@ function Composer({ onClose, onPublish, toast }) {
   const [scheduleAt, setScheduleAt] = useState("");
   const [files, setFiles] = useState([]);
   const [tagPeople, setTagPeople] = useState("");
+
   const fileRef = useRef(null);
+
   const addFiles = (e) => {
     const selected = Array.from(e.target.files || []);
+
     const next = selected.map((f) => ({
       file: f,
       url: URL.createObjectURL(f),
       type: f.type.startsWith("video/") ? "video" : "image",
     }));
-    setFiles((a) => [...a, ...next].slice(0, 8));
+
+    setFiles((current) => [...current, ...next].slice(0, 8));
     e.target.value = "";
   };
+
   const publish = () => {
     if (!text.trim() && !files.length) {
       toast("Add some text or an attachment first");
       return;
     }
+
     if (schedule && !scheduleAt) {
       toast("Choose a date and time for scheduling");
       return;
     }
+
+    if (schedule) {
+      toast("Scheduled publishing is not connected yet. Turn off scheduling to publish now.");
+      return;
+    }
+
     onPublish({
-      user: "Heesan Shaikh",
-      handle: "heesan",
-      avatar: "HS",
+      user: displayName,
+      handle,
+      avatar: initials,
       tone: "violet",
       time: schedule ? "Scheduled" : "Just now",
       scope,
       location: location.trim(),
       text: text.trim(),
+      files: files.map((item) => item.file),
       tags: tags
         .split(",")
         .map((t) => t.trim().replace(/^#/, ""))
         .filter(Boolean),
       image: files.find((f) => f.type === "image")?.url || null,
-      attachments: files.map((f) => ({ name: f.file.name, type: f.type })),
+      attachments: files.map((f) => ({
+        name: f.file.name,
+        type: f.type,
+      })),
+      likes: 0,
+      comments: [],
+      liked: false,
+      saved: false,
       hideLikes,
       hideComments,
       audience,
@@ -1047,6 +1185,7 @@ function Composer({ onClose, onPublish, toast }) {
       scheduleAt,
     });
   };
+
   return (
     <div
       className="modal-backdrop"
@@ -1058,26 +1197,31 @@ function Composer({ onClose, onPublish, toast }) {
             <b>Create a post</b>
             <small>Share something with your orbit</small>
           </div>
+
           <IconButton icon={X} label="Close composer" onClick={onClose} />
         </div>
+
         <div className="composer-body">
           <div className="composer-user">
-            <Avatar initials="HS" tone="violet" />
+            <Avatar initials={initials} tone="violet" />
+
             <span>
-              <b>Heesan Shaikh</b>
-              <small>Posting to your orbit</small>
+              <b>{displayName}</b>
+              <small>@{handle} · Posting to your orbit</small>
             </span>
+
             <select value={scope} onChange={(e) => setScope(e.target.value)}>
-              <option>Campus</option>
               <option>Public</option>
             </select>
           </div>
+
           <textarea
             autoFocus
             value={text}
             onChange={(e) => setText(e.target.value)}
-            placeholder="What’s happening in your world?"
+            placeholder="Share your vision with your Orbit."
           />
+
           {files.length > 0 && (
             <div className="attachment-grid">
               {files.map((f, i) => (
@@ -1087,10 +1231,13 @@ function Composer({ onClose, onPublish, toast }) {
                   ) : (
                     <video src={f.url} controls />
                   )}
+
                   <button
                     onClick={() => {
                       URL.revokeObjectURL(f.url);
-                      setFiles((a) => a.filter((_, j) => j !== i));
+                      setFiles((current) =>
+                        current.filter((_, j) => j !== i),
+                      );
                     }}
                   >
                     <X size={14} />
@@ -1099,12 +1246,15 @@ function Composer({ onClose, onPublish, toast }) {
               ))}
             </div>
           )}
+
           <div className="composer-tools">
             <span>Add to your post</span>
+
             <div>
               <button onClick={() => fileRef.current?.click()}>
                 <ImagePlus size={18} /> Photo/video
               </button>
+
               <button
                 onClick={() =>
                   document.getElementById("post-location")?.focus()
@@ -1112,12 +1262,16 @@ function Composer({ onClose, onPublish, toast }) {
               >
                 <MapPin size={18} /> Location
               </button>
+
               <button
-                onClick={() => document.getElementById("post-tags")?.focus()}
+                onClick={() =>
+                  document.getElementById("post-tags")?.focus()
+                }
               >
                 <Tag size={18} /> Hashtags
               </button>
             </div>
+
             <input
               ref={fileRef}
               type="file"
@@ -1127,11 +1281,13 @@ function Composer({ onClose, onPublish, toast }) {
               onChange={addFiles}
             />
           </div>
+
           <div className="optional-grid">
             <label>
               <span>
                 <MapPin size={15} /> Location
               </span>
+
               <input
                 id="post-location"
                 value={location}
@@ -1139,80 +1295,92 @@ function Composer({ onClose, onPublish, toast }) {
                 placeholder="Add a place (optional)"
               />
             </label>
+
             <label>
               <span>
                 <Hash size={15} /> Hashtags
               </span>
+
               <input
                 id="post-tags"
                 value={tags}
                 onChange={(e) => setTags(e.target.value)}
-                placeholder="design, campuslife"
+                placeholder="design, photography, books"
               />
             </label>
+
             <label>
               <span>
                 <AtSign size={15} /> Tag people
               </span>
+
               <input
                 value={tagPeople}
                 onChange={(e) => setTagPeople(e.target.value)}
                 placeholder="Names, separated by commas"
               />
             </label>
+
             <label>
               <span>
                 <Globe2 size={15} /> Audience
               </span>
+
               <select
                 value={audience}
                 onChange={(e) => setAudience(e.target.value)}
               >
                 <option>Everyone</option>
                 <option>Followers</option>
-                <option>Campus members</option>
+                <option>Community members</option>
                 <option>Only me</option>
               </select>
             </label>
           </div>
+
           <details className="advanced-options">
             <summary>
               <Settings size={15} /> Optional post settings{" "}
               <ChevronDown size={15} />
             </summary>
+
             <div className="settings-options">
               <label className="check-option">
                 <input
                   type="checkbox"
                   checked={hideLikes}
                   onChange={(e) => setHideLikes(e.target.checked)}
-                />{" "}
+                />
                 Hide like count
               </label>
+
               <label className="check-option">
                 <input
                   type="checkbox"
                   checked={hideComments}
                   onChange={(e) => setHideComments(e.target.checked)}
-                />{" "}
+                />
                 Turn off comments
               </label>
+
               <label className="check-option">
                 <input
                   type="checkbox"
                   checked={warning}
                   onChange={(e) => setWarning(e.target.checked)}
-                />{" "}
+                />
                 Add content warning
               </label>
+
               <label className="check-option">
                 <input
                   type="checkbox"
                   checked={schedule}
                   onChange={(e) => setSchedule(e.target.checked)}
-                />{" "}
+                />
                 Schedule this post
               </label>
+
               {schedule && (
                 <input
                   type="datetime-local"
@@ -1223,14 +1391,20 @@ function Composer({ onClose, onPublish, toast }) {
             </div>
           </details>
         </div>
+
         <div className="composer-footer">
           <small>
             <Shield size={13} /> Your audience is always visible before
             publishing.
           </small>
-          <button className="primary-button" onClick={publish}>
-            {schedule ? <CalendarClock size={17} /> : <Send size={17} />}{" "}
-            {schedule ? "Schedule post" : "Publish post"}
+
+          <button className="primary-button" onClick={publish} disabled={publishing}>
+            {schedule ? (
+              <CalendarClock size={17} />
+            ) : (
+              <Send size={17} />
+            )}
+            {publishing ? "Publishing…" : schedule ? "Schedule post" : "Publish post"}
           </button>
         </div>
       </section>
@@ -1266,20 +1440,71 @@ function Explore({ posts, query, setQuery, onPost }) {
     </>
   );
 }
-function Groups() {
+function Groups({ communities, loading, error, search, setSearch, onCreate, onMembership }) {
+  const [name, setName] = useState("");
+  const [description, setDescription] = useState("");
+  const [showCreate, setShowCreate] = useState(false);
+
+  const submitCommunity = async (event) => {
+    event.preventDefault();
+    if (!name.trim()) return;
+    await onCreate({ name: name.trim(), description: description.trim() });
+    setName("");
+    setDescription("");
+    setShowCreate(false);
+  };
+
   return (
     <>
       <div className="page-heading">
         <div>
-          <div className="eyebrow">YOUR COMMUNITIES</div>
+          <div className="eyebrow">FIND YOUR PEOPLE</div>
           <h1>Communities</h1>
-          <p>Groups will appear here when the communities API is available.</p>
+          <p>Discover communities, join the conversation, or start your own.</p>
         </div>
+        <button className="primary-button" onClick={() => setShowCreate((value) => !value)}>
+          <Plus size={17} /> Create community
+        </button>
       </div>
-      <div className="empty-state">
-        <Users size={26} />
-        <b>No communities connected</b>
-        <p>This backend does not have community endpoints yet.</p>
+      <div className="explore-search">
+        <Search size={20} />
+        <input
+          id="community-search-id"
+          value={search}
+          onChange={(event) => setSearch(event.target.value)}
+          placeholder="Search by community name or ID"
+          aria-label="Search communities by name or ID"
+        />
+        {search && <button onClick={() => setSearch("")}>Clear</button>}
+      </div>
+      {showCreate && (
+        <form className="rail-card" onSubmit={submitCommunity}>
+          <h3>Create a community</h3>
+          <label>Community name<input value={name} onChange={(event) => setName(event.target.value)} maxLength={80} required /></label>
+          <label>Description<textarea value={description} onChange={(event) => setDescription(event.target.value)} maxLength={500} /></label>
+          <button className="primary-button" type="submit">Create</button>
+        </form>
+      )}
+      <div className="community-grid">
+        {loading ? <div className="empty-state">Finding communities…</div> : null}
+        {error ? <div className="empty-state" role="alert">{error}</div> : null}
+        {!loading && !error && communities.map((community) => (
+          <article className="rail-card" key={community.id}>
+            <div className="rail-title"><b>{community.name}</b><span>#{community.id}</span></div>
+            <p>{community.description || "A space for people with shared interests."}</p>
+            <small>{community.member_count} {community.member_count === 1 ? "member" : "members"} · by @{community.creator}</small>
+            <button className={community.joined ? "outline-button" : "primary-button"} onClick={() => onMembership(community)}>
+              {community.joined ? "Leave community" : "Join community"}
+            </button>
+          </article>
+        ))}
+        {!loading && !error && communities.length === 0 && (
+          <div className="empty-state">
+            <Users size={26} />
+            <b>{search ? "No communities found" : "No communities yet"}</b>
+            <p>{search ? "Try another name or community ID." : "Create the first community and invite people in."}</p>
+          </div>
+        )}
       </div>
     </>
   );
@@ -1289,46 +1514,75 @@ function Profile({ user, posts, onEdit, tab, setTab }) {
     [user?.first_name, user?.last_name].filter(Boolean).join(" ") ||
     user?.username ||
     "Orbit member";
+
   const handle = user?.username || "member";
+
   const initials = name
     .split(/\s+/)
     .map((x) => x[0])
     .join("")
     .slice(0, 2)
     .toUpperCase();
+
   return (
     <>
       <div className="profile-cover">
         <div className="cover-orbit one" />
         <div className="cover-orbit two" />
       </div>
+
       <div className="profile-header">
         <Avatar initials={initials} tone="violet" size="xl" />
+
         <button className="outline-button" onClick={onEdit}>
           <Settings size={15} /> Edit profile
         </button>
       </div>
+
       <div className="profile-info">
         <h1>{name}</h1>
         <p className="handle">@{handle}</p>
-        <p>Welcome to your Orbit profile.</p>
+
+        <p>{user?.bio || "Welcome to your Orbit profile."}</p>
+
         <div className="profile-meta">
-          <span>
-            <Shield size={15} /> Account details from Orbit
-          </span>
+          {user?.location && (
+            <span>
+              <MapPin size={15} /> {user.location}
+            </span>
+          )}
+
+          {user?.website && (
+            <span>
+              <Link2 size={15} />
+              <a href={user.website} target="_blank" rel="noreferrer">
+                {user.website}
+              </a>
+            </span>
+          )}
+
+          {!user?.location && !user?.website && (
+            <span>
+              <Shield size={15} /> Account details from Orbit
+            </span>
+          )}
         </div>
+
         <div className="profile-counts">
           <b>
             0 <small>Following</small>
           </b>
+
           <b>
             0 <small>Followers</small>
           </b>
+
           <b>
             {posts.length} <small>Posts</small>
           </b>
         </div>
       </div>
+
       <div className="profile-tabs">
         {["Posts", "Replies", "Media", "Likes"].map((t) => (
           <button
@@ -1340,25 +1594,43 @@ function Profile({ user, posts, onEdit, tab, setTab }) {
           </button>
         ))}
       </div>
+
       <div className="narrow-feed">
-        <div className="empty-state">
-          <Sparkles size={25} />
-          <b>No posts yet</b>
-          <p>
-            Your posts will appear here when posting is connected to the
-            backend.
-          </p>
-        </div>
+        {posts.length > 0 ? (
+          posts.map((post) => (
+            <PostCard
+              key={post.id}
+              post={post}
+              onLike={() => {}}
+              onSave={() => {}}
+              onComment={() => {}}
+              onShare={() => {}}
+              onProfile={() => {}}
+            />
+          ))
+        ) : (
+          <div className="empty-state">
+            <Sparkles size={25} />
+            <b>No posts yet</b>
+            <p>
+              Your posts will appear here when you start sharing with your
+              orbit.
+            </p>
+          </div>
+        )}
       </div>
     </>
   );
 }
+
+
 function SettingsPage({ settings, setSettings, theme, setTheme, toast }) {
   const toggle = (key) =>
     setSettings((current) => ({
       ...current,
       [key]: !current[key],
     }));
+
   function SettingToggle({ title, detail, value, onChange }) {
     return (
       <div className="setting-toggle">
@@ -1377,52 +1649,149 @@ function SettingsPage({ settings, setSettings, theme, setTheme, toast }) {
       </div>
     );
   }
-  function ProfileEditor({ onClose, toast }) {
-    return (
-      <div className="modal-backdrop">
-        <div className="comment-modal editor-modal">
-          <div className="modal-head">
-            <b>Edit profile</b>
-            <IconButton icon={X} label="Close" onClick={onClose} />
-          </div>
 
-          <label>
-            Display name
-            <input defaultValue="Heesan Shaikh" />
-          </label>
+  return (
+    <div className="page-heading">
+      <div>
+        <div className="eyebrow">YOUR PREFERENCES</div>
+        <h1>Settings</h1>
+        <p>Manage your Orbit experience and privacy.</p>
+      </div>
 
-          <label>
-            Bio
-            <textarea defaultValue="Building things, learning every day. Interested in software, communities and privacy-first technology." />
-          </label>
-
-          <label>
-            Location
-            <input defaultValue="Surat, India" />
-          </label>
-
-          <label>
-            Website
-            <input defaultValue="https://orbit.network" />
-          </label>
-
+      <div className="rail-card">
+        <h3>Appearance</h3>
+        <div className="setting-toggle">
+          <span>
+            <b>Dark mode</b>
+            <small>Choose your preferred appearance.</small>
+          </span>
           <button
-            className="primary-button"
-            onClick={() => {
-              toast(
-                "Profile edits are a visual preview; connect the backend to save them.",
-              );
-              onClose();
-            }}
+            role="switch"
+            aria-checked={theme === "dark"}
+            className={theme === "dark" ? "switch on" : "switch"}
+            onClick={() => setTheme(theme === "dark" ? "light" : "dark")}
           >
-            Save changes
+            <i />
           </button>
         </div>
       </div>
-    );
-  }
+
+      <div className="rail-card">
+        <h3>Privacy and account</h3>
+        <SettingToggle
+          title="Private account"
+          detail="Limit who can see your profile and posts."
+          value={settings.private}
+          onChange={() => toggle("private")}
+        />
+        <SettingToggle
+          title="Online status"
+          detail="Allow other members to see when you are active."
+          value={settings.online}
+          onChange={() => toggle("online")}
+        />
+        <SettingToggle
+          title="Personalized experience"
+          detail="Allow Orbit to personalize your feed."
+          value={settings.personalized}
+          onChange={() => toggle("personalized")}
+        />
+        <SettingToggle
+          title="Compact layout"
+          detail="Use a more compact interface."
+          value={settings.compact}
+          onChange={() => toggle("compact")}
+        />
+      </div>
+
+      <div className="rail-card">
+        <h3>Account security</h3>
+        <p>
+          Your account authentication is managed by Orbit. Additional
+          security controls will be available when the security API is
+          implemented.
+        </p>
+        <button
+          className="outline-button"
+          onClick={() =>
+            toast("Account security management is not connected yet.")
+          }
+        >
+          <Shield size={15} /> Security information
+        </button>
+      </div>
+    </div>
+  );
 }
 
+function ProfileEditor({ user, displayName, onClose, toast }) {
+  const [name, setName] = useState(displayName || user?.username || "");
+  const [bio, setBio] = useState(user?.bio || "");
+  const [location, setLocation] = useState(user?.location || "");
+  const [website, setWebsite] = useState(user?.website || "");
+
+  return (
+    <div
+      className="modal-backdrop"
+      onMouseDown={(e) => e.target === e.currentTarget && onClose()}
+    >
+      <div className="comment-modal editor-modal">
+        <div className="modal-head">
+          <b>Edit profile</b>
+          <IconButton icon={X} label="Close" onClick={onClose} />
+        </div>
+
+        <label>
+          Display name
+          <input
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            maxLength={150}
+          />
+        </label>
+
+        <label>
+          Bio
+          <textarea
+            value={bio}
+            onChange={(e) => setBio(e.target.value)}
+            maxLength={500}
+            placeholder="Tell people about yourself."
+          />
+        </label>
+
+        <label>
+          Location
+          <input
+            value={location}
+            onChange={(e) => setLocation(e.target.value)}
+            placeholder="Your location"
+          />
+        </label>
+
+        <label>
+          Website
+          <input
+            value={website}
+            onChange={(e) => setWebsite(e.target.value)}
+            placeholder="https://example.com"
+          />
+        </label>
+
+        <button
+          className="primary-button"
+          onClick={() => {
+            toast(
+              "Profile changes are not saved yet. Backend profile API is required."
+            );
+          }}
+        >
+          Save changes
+        </button>
+      </div>
+    </div>
+  );
+}
 
 // dont remove this... never remove this
 export default App;
