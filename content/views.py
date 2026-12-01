@@ -1,7 +1,6 @@
 from rest_framework import generics
 from rest_framework.permissions import IsAuthenticated
 
-from accounts.models import Follow
 from .models import Post
 from .serializers import PostSerializer
 
@@ -25,25 +24,20 @@ class PostCreateView(generics.CreateAPIView):
 
 class HomeFeedView(generics.ListAPIView):
     """
-    Posts from people the current user follows, including their own posts.
+    Published posts visible to the signed-in Orbit user, newest first.
+
+    The app has no post visibility field yet, so all published posts are
+    currently treated as public until privacy controls are implemented.
     """
     permission_classes = (IsAuthenticated,)
     serializer_class = PostSerializer
 
     def get_queryset(self):
-        followed_ids = Follow.objects.filter(
-            follower=self.request.user
-        ).values_list("following_id", flat=True)
-
         return (
             Post.objects
-            .filter(
-                author_id__in=list(followed_ids) + [self.request.user.pk],
-                status=Post.Status.PUBLISHED,
-            )
+            .filter(status=Post.Status.PUBLISHED)
             .select_related("author")
             .prefetch_related("tagged_users", "media")
-            .distinct()
         )
 
 

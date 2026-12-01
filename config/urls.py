@@ -39,6 +39,7 @@ urlpatterns = [
     #Added for Posting and all
     path("api/profile/", include("accounts.profile_urls")),
     path("api/posts/", include("content.urls")),
+    path("api/communities/", include("content.community_urls")),
 ]
 
 if settings.DEBUG:
