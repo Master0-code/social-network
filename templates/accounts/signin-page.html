@@ -1,0 +1,190 @@
+<!DOCTYPE html>
+<html lang="en"> 
+<head>     
+    <meta charset="UTF-8">     
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">     
+    <title>ORBIT - Sign In</title>
+
+
+<link rel="stylesheet" href="D:\projects\css\signin-page.css">
+
+<style>
+    /* Hide success message initially */
+    .success-message {
+        display: none;
+        text-align: center;
+    }
+
+    /* Show success message after sign in */
+    .success-message.show {
+        display: block;
+    }
+
+    .success-icon {
+        width: 280px;
+        height: 280px;
+        display: block;
+        margin: 0 auto 20px;
+    }
+
+    .profile-picture-container img {
+        width: 100px;
+        height: 100px;
+        border-radius: 50%;
+        object-fit: cover;
+        margin-bottom: 15px;
+    }
+
+    .profile-picture-container:empty {
+        display: none;
+    }
+    </style>
+
+
+    </head>
+
+<body>
+
+
+    <div class="container">
+
+    <!-- Sign-In Form -->
+    <form id="signinForm">
+
+        <header class="header">
+            <h1>Welcome To ORBIT!</h1>
+            <p>Please sign in to continue</p>
+        </header>
+
+        <div class="form-group">
+            <label for="name">Name</label>
+            <input type="text" id="name" placeholder="Enter your full name" required>
+        </div>
+
+        <div class="form-group">
+            <label for="username">Username</label>
+            <input type="text" id="username" placeholder="Choose a username" required>
+        </div>
+
+        <div class="form-group">
+            <label for="email">Email</label>
+            <input type="email" id="email" placeholder="your.email@example.com" required>
+        </div>
+
+        <div class="form-group">
+            <label for="password">Password</label>
+            <input type="password" id="password" placeholder="Enter your password"
+                   required minlength="6">
+        </div>
+
+        <!-- Profile Picture Upload -->
+        <div class="form-group">
+            <label for="profilePicture">Profile Picture</label>
+            <input type="file" id="profilePicture" accept="image/*">
+        </div>
+
+        <button type="submit" class="submit-btn">Sign In </button>
+
+    </form>
+
+
+    <!-- Success Message -->
+    <div class="success-message" id="successMessage">
+
+        <div class="profile-picture-container" id="profilePictureContainer">
+            <img id="uploadedProfile" alt="Profile Picture" style="display:none;">
+        </div>
+
+        <svg class="success-icon" viewBox="0 0 24 24"
+             fill="none" xmlns="http://www.w3.org/2000/svg">
+
+            <path d="M9 12L11 14L16 9"
+                  stroke="#4CAF50"
+                  stroke-width="2"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"/>
+
+            <circle cx="12" cy="12" r="10"
+                    stroke="#4CAF50"
+                    stroke-width="2"/>
+
+        </svg>
+
+        <h2>Sign In Complete!</h2>
+
+        <p id="welcomeMessage">Welcome to ORBIT!</p>
+
+        <br>
+
+        <a href="loginpage.html" class="reset-btn">Go Back</a>
+
+    </div>
+
+</div>
+
+
+<script>
+
+    const form = document.getElementById("signinForm");
+
+    form.addEventListener("submit", function(event) {
+
+        event.preventDefault();
+
+        const name = document.getElementById("name").value.trim();
+        const email = document.getElementById("email").value.trim();
+        const password = document.getElementById("password").value;
+
+        // Validate password
+        if (password.length < 6) {
+            alert("Password must be at least 6 characters long");
+            return;
+        }
+
+        // Validate email
+        const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+        if (!emailRegex.test(email)) {
+            alert("Please enter a valid email address");
+            return;
+        }
+
+        // Display welcome message
+        document.getElementById("welcomeMessage").textContent =
+            "Welcome to ORBIT, " + name + "!";
+
+        // Display uploaded profile picture
+        const file = document.getElementById("profilePicture").files[0];
+
+        if (file) {
+
+            if (!file.type.startsWith("image/")) {
+                alert("Please select a valid image");
+                return;
+            }
+
+            const reader = new FileReader();
+
+            reader.onload = function(e) {
+
+                const profile = document.getElementById("uploadedProfile");
+
+                profile.src = e.target.result;
+                profile.style.display = "inline-block";
+
+            };
+
+            reader.readAsDataURL(file);
+        }
+
+        // Hide form
+        form.style.display = "none";
+
+        // Show success message
+        document.getElementById("successMessage").classList.add("show");
+
+    });
+    </script>
+
+</body>
+</html>

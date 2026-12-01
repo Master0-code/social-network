@@ -56,7 +56,6 @@ INSTALLED_APPS = [
     "django.contrib.messages",
     "django.contrib.staticfiles",
 
-    # Orbit
     "rest_framework",
     "corsheaders",
     "accounts",
@@ -151,7 +150,8 @@ USE_TZ = True
 # Static files (CSS, JavaScript, Images)
 # https://docs.djangoproject.com/en/6.1/howto/static-files/
 
-STATIC_URL = 'static/'
+STATIC_URL = "/static/"
+STATICFILES_DIRS = [BASE_DIR / "static"]
 MEDIA_URL = "/media/"
 MEDIA_ROOT = BASE_DIR / "media"
 
@@ -181,3 +181,5 @@ REST_FRAMEWORK = {
 #code section ends 21/10/2026
 
 #new code, to stop cycling of putting the data again and againg to start the postre server.
+#installed apps, added. for the posting and all...
+
