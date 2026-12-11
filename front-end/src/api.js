@@ -1,109 +1,204 @@
-const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL || "").replace(
-  /\/$/,
-  ""
-);
 
-function getCookie(name) {
-  return (
-    document.cookie
-      .split("; ")
-      .find((cookie) => cookie.startsWith(name + "="))
-      ?.split("=")
-      .slice(1)
-      .join("=") || ""
-  );
-}
+const API_BASE = "";
 
 async function request(path, options = {}) {
-  const method = (options.method || "GET").toUpperCase();
   const headers = new Headers(options.headers || {});
 
-  if (options.body && !(options.body instanceof FormData)) {
+  const csrfToken = document.cookie
+    .split("; ")
+    .find((row) => row.startsWith("csrftoken="))
+    ?.split("=")[1];
+
+  if (csrfToken && !["GET", "HEAD", "OPTIONS"].includes(
+    (options.method || "GET").toUpperCase()
+  )) {
+    headers.set("X-CSRFToken", decodeURIComponent(csrfToken));
+  }
+
+  if (
+    options.body &&
+    !(options.body instanceof FormData) &&
+    !headers.has("Content-Type")
+  ) {
     headers.set("Content-Type", "application/json");
   }
 
-  if (!["GET", "HEAD", "OPTIONS"].includes(method)) {
-    const token = getCookie("csrftoken");
-
-    if (token) {
-      headers.set("X-CSRFToken", decodeURIComponent(token));
-    }
-  }
-
-  const response = await fetch(`${API_BASE_URL}${path}`, {
-    ...options,
-    method,
-    headers,
+  const response = await fetch(`${API_BASE}${path}`, {
     credentials: "include",
+    ...options,
+    headers,
   });
 
-  if (response.status === 204) {
-    return null;
+  const contentType = response.headers.get("content-type") || "";
+
+  let data;
+
+  if (contentType.includes("application/json")) {
+    data = await response.json();
+  } else {
+    data = await response.text();
   }
 
-  const data = await response.json().catch(() => ({}));
-
   if (!response.ok) {
-    const detail =
-      data.detail ||
-      Object.values(data).flat().join(" ") ||
-      `Request failed (${response.status})`;
+    const message =
+      typeof data === "string"
+        ? data
+        : data.detail ||
+          data.error ||
+          Object.values(data)
+            .flat()
+            .filter(Boolean)
+            .join(" ") ||
+          `Request failed (${response.status})`;
 
-    throw new Error(detail);
+    throw new Error(message);
   }
 
   return data;
 }
 
-export const getMe = () => request("/api/auth/me/");
 
-export async function login(username, password) {
-  await request("/api/auth/csrf/");
+// --------------------------------------------------
+// Authentication
+// --------------------------------------------------
 
-  return request("/api/auth/login/", {
+export const getCurrentUser = () =>
+  request("/api/auth/me/");
+
+export const login = (credentials) =>
+  request("/api/auth/login/", {
     method: "POST",
-    body: JSON.stringify({ username, password }),
+    body: JSON.stringify(credentials),
   });
-}
 
-export async function register(username, email, password) {
-  await request("/api/auth/csrf/");
-
-  return request("/api/auth/register/", {
-    method: "POST",
-    body: JSON.stringify({ username, email, password }),
-  });
-}
-
-export async function logout() {
-  await request("/api/auth/csrf/");
-
-  return request("/api/auth/logout/", {
+export const logout = () =>
+  request("/api/auth/logout/", {
     method: "POST",
   });
-}
 
-export const getHomeFeed = () => request("/api/posts/feed/");
-export const getExploreFeed = () => request("/api/posts/explore/");
-export const getMyPosts = () => request("/api/posts/mine/");
-export const createPost = (post) =>
+export const register = (userData) =>
+  request("/api/auth/register/", {
+    method: "POST",
+    body: JSON.stringify(userData),
+  });
+
+
+// --------------------------------------------------
+// Profile
+// --------------------------------------------------
+
+export const getProfile = (username) =>
+  request(`/api/profile/${encodeURIComponent(username)}/`);
+
+export const updateProfile = (profileData) =>
+  request("/api/profile/update/", {
+    method: "PATCH",
+    body: profileData instanceof FormData
+      ? profileData
+      : JSON.stringify(profileData),
+  });
+
+
+// --------------------------------------------------
+// Posts and feeds
+// --------------------------------------------------
+
+export const getHomeFeed = () =>
+  request("/api/posts/feed/");
+
+export const getMyPosts = () =>
+  request("/api/posts/mine/");
+
+export const getExploreFeed = (period = "all") =>
+  request(
+    `/api/posts/explore/?period=${encodeURIComponent(period)}`
+  );
+
+export const createPost = (postData) =>
   request("/api/posts/", {
     method: "POST",
-    body: JSON.stringify(post),
+    body: JSON.stringify(postData),
   });
-export const uploadMedia = (formData) =>
+
+
+// --------------------------------------------------
+// Media uploads
+// --------------------------------------------------
+
+export const uploadPostMedia = (formData) =>
   request("/api/posts/media/upload/", {
     method: "POST",
     body: formData,
   });
-export const getCommunities = (search = "") =>
-  request(`/api/communities/${search ? `?search=${encodeURIComponent(search)}` : ""}`);
-export const createCommunity = (community) =>
+
+export const getPendingMedia = () =>
+  request("/api/posts/media/pending/");
+
+export const publishPendingMedia = (mediaId) =>
+  request(`/api/posts/media/${mediaId}/publish/`, {
+    method: "POST",
+  });
+
+
+// --------------------------------------------------
+// Post interactions
+// --------------------------------------------------
+
+export const togglePostLike = (postId) =>
+  request(`/api/posts/${postId}/like/`, {
+    method: "POST",
+  });
+
+export const togglePostBookmark = (postId) =>
+  request(`/api/posts/${postId}/bookmark/`, {
+    method: "POST",
+  });
+
+
+// --------------------------------------------------
+// Comments
+// --------------------------------------------------
+
+export const getPostComments = (postId) =>
+  request(`/api/posts/${postId}/comments/`);
+
+export const createPostComment = (postId, body) =>
+  request(`/api/posts/${postId}/comments/`, {
+    method: "POST",
+    body: JSON.stringify({ body }),
+  });
+
+
+// --------------------------------------------------
+// Reports
+// --------------------------------------------------
+
+export const reportPost = (postId, reason, details = "") =>
+  request(`/api/posts/${postId}/report/`, {
+    method: "POST",
+    body: JSON.stringify({ reason, details }),
+  });
+
+
+// --------------------------------------------------
+// Communities
+// --------------------------------------------------
+
+export const getCommunities = () =>
+  request("/api/communities/");
+
+export const createCommunity = (communityData) =>
   request("/api/communities/", {
     method: "POST",
-    body: JSON.stringify(community),
+    body: JSON.stringify(communityData),
   });
-export const joinCommunity = (id) =>
-  request(`/api/communities/${id}/join/`, { method: "POST" });
-export const leaveCommunity = (id) =>
-  request(`/api/communities/${id}/leave/`, { method: "POST" });
+
+export const joinCommunity = (communityId) =>
+  request(`/api/communities/${communityId}/join/`, {
+    method: "POST",
+  });
+
+export const leaveCommunity = (communityId) =>
+  request(`/api/communities/${communityId}/leave/`, {
+    method: "POST",
+  });
