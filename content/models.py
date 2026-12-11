@@ -7,13 +7,45 @@ class Post(models.Model):
         PUBLISHED = "published", "Published"
         DRAFT = "draft", "Draft"
 
-    author = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="posts")
+    class Audience(models.TextChoices):
+        PUBLIC = "public", "Public"
+        FOLLOWERS = "followers", "Followers"
+        COMMUNITY = "community", "Specific community"
+
+    author = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="posts",
+    )
     body = models.TextField(max_length=5000, blank=True)
     location = models.CharField(max_length=200, blank=True)
     comments_hidden = models.BooleanField(default=False)
     likes_hidden = models.BooleanField(default=False)
-    tagged_users = models.ManyToManyField(settings.AUTH_USER_MODEL, blank=True, related_name="tagged_in_posts")
-    status = models.CharField(max_length=12, choices=Status.choices, default=Status.PUBLISHED)
+
+    audience = models.CharField(
+        max_length=12,
+        choices=Audience.choices,
+        default=Audience.PUBLIC,
+        db_index=True,
+    )
+    community = models.ForeignKey(
+        "Community",
+        on_delete=models.SET_NULL,
+        related_name="posts",
+        null=True,
+        blank=True,
+    )
+
+    tagged_users = models.ManyToManyField(
+        settings.AUTH_USER_MODEL,
+        blank=True,
+        related_name="tagged_in_posts",
+    )
+    status = models.CharField(
+        max_length=12,
+        choices=Status.choices,
+        default=Status.PUBLISHED,
+    )
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
@@ -37,15 +69,39 @@ class MediaAsset(models.Model):
         PUBLISHED = "published", "Published"
         QUEUED = "queued", "Pending upload"
 
-    owner = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="media_assets")
-    post = models.ForeignKey(Post, on_delete=models.CASCADE, related_name="media")
+    owner = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="media_assets",
+    )
+    post = models.ForeignKey(
+        Post,
+        on_delete=models.CASCADE,
+        related_name="media",
+    )
     file = models.FileField(upload_to="post_media/%Y/%m/")
-    media_type = models.CharField(max_length=8, choices=MediaType.choices)
-    video_kind = models.CharField(max_length=8, choices=VideoKind.choices, blank=True)
-    duration_seconds = models.DecimalField(max_digits=10, decimal_places=3, null=True, blank=True)
+    media_type = models.CharField(
+        max_length=8,
+        choices=MediaType.choices,
+    )
+    video_kind = models.CharField(
+        max_length=8,
+        choices=VideoKind.choices,
+        blank=True,
+    )
+    duration_seconds = models.DecimalField(
+        max_digits=10,
+        decimal_places=3,
+        null=True,
+        blank=True,
+    )
     width = models.PositiveIntegerField()
     height = models.PositiveIntegerField()
-    status = models.CharField(max_length=12, choices=Status.choices, default=Status.PUBLISHED)
+    status = models.CharField(
+        max_length=12,
+        choices=Status.choices,
+        default=Status.PUBLISHED,
+    )
     published_at = models.DateTimeField(null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
@@ -59,8 +115,16 @@ class MediaAsset(models.Model):
 class Community(models.Model):
     name = models.CharField(max_length=80)
     description = models.CharField(max_length=500, blank=True)
-    creator = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="created_communities")
-    members = models.ManyToManyField(settings.AUTH_USER_MODEL, related_name="communities", blank=True)
+    creator = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="created_communities",
+    )
+    members = models.ManyToManyField(
+        settings.AUTH_USER_MODEL,
+        related_name="communities",
+        blank=True,
+    )
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
