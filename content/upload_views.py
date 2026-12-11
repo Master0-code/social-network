@@ -4,8 +4,8 @@ import tempfile
 from datetime import timedelta
 from pathlib import Path
 
-from django.contrib.auth import get_user_model
 from django.core.exceptions import ValidationError
+from django.contrib.auth import get_user_model
 from django.db import transaction
 from django.utils import timezone
 
@@ -16,14 +16,15 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from .media_validation import inspect_upload
-from .models import Community, MediaAsset, Post
+from .models import MediaAsset, Post
 from .upload_serializers import MediaAssetSerializer
-
 User = get_user_model()
 
 
 def inspect_video_compatible(upload):
-    """Use a closed temporary file so ffprobe can open it on Windows."""
+    """
+    Use a closed temporary file so ffprobe can open it on Windows.
+    """
 
     if hasattr(upload, "temporary_file_path"):
         return inspect_upload(upload)
@@ -34,7 +35,7 @@ def inspect_video_compatible(upload):
     try:
         with tempfile.NamedTemporaryFile(
             suffix=suffix,
-            delete=False,
+            delete=False
         ) as temp_file:
             temp_path = temp_file.name
 
@@ -57,7 +58,9 @@ def inspect_video_compatible(upload):
 
 
 def parse_boolean(value, field_name):
-    """Parse boolean values from multipart form data."""
+    """
+    Parse boolean values from multipart form data.
+    """
 
     if isinstance(value, bool):
         return value
@@ -73,13 +76,13 @@ def parse_boolean(value, field_name):
     if normalized in {"false", "0", "no", "off"}:
         return False
 
-    raise ValueError(
-        f"{field_name} must be a valid boolean value."
-    )
+    raise ValueError(f"{field_name} must be a valid boolean value.")
 
 
 def resolve_tagged_users(raw_value, current_user):
-    """Validate usernames supplied by the unified composer."""
+    """
+    Validate usernames supplied by the unified composer.
+    """
 
     if raw_value is None or raw_value == "":
         return []
@@ -88,25 +91,20 @@ def resolve_tagged_users(raw_value, current_user):
         try:
             usernames = json.loads(raw_value)
         except json.JSONDecodeError:
-            raise ValueError(
-                "Tagged users must be a valid JSON list."
-            )
+            raise ValueError("Tagged users must be a valid JSON list.")
+
     else:
         usernames = raw_value
 
     if not isinstance(usernames, list):
-        raise ValueError(
-            "Tagged users must be a list of usernames."
-        )
+        raise ValueError("Tagged users must be a list of usernames.")
 
     users = []
     seen_ids = set()
 
     for value in usernames:
         if not isinstance(value, str):
-            raise ValueError(
-                "Each tagged user must be a username string."
-            )
+            raise ValueError("Each tagged user must be a username string.")
 
         username = value.strip().removeprefix("@").strip()
 
@@ -123,67 +121,13 @@ def resolve_tagged_users(raw_value, current_user):
             )
 
         if user.pk == current_user.pk:
-            raise ValueError(
-                "You cannot tag yourself in your post."
-            )
+            raise ValueError("You cannot tag yourself in your post.")
 
         if user.pk not in seen_ids:
             users.append(user)
             seen_ids.add(user.pk)
 
     return users
-
-
-def resolve_post_audience(request):
-    """
-    Validate audience and community fields from the composer.
-    Returns (audience, community) or raises ValueError.
-    """
-
-    audience = str(
-        request.data.get("audience", Post.Audience.PUBLIC)
-    ).strip().lower()
-
-    valid_audiences = {
-        choice[0] for choice in Post.Audience.choices
-    }
-
-    if audience not in valid_audiences:
-        raise ValueError("Select a valid post audience.")
-
-    raw_community_id = request.data.get("community", "")
-
-    if audience == Post.Audience.COMMUNITY:
-        if not str(raw_community_id).strip():
-            raise ValueError(
-                "Select a community for a community-only post."
-            )
-
-        try:
-            community_id = int(raw_community_id)
-        except (TypeError, ValueError):
-            raise ValueError("Invalid community selection.")
-
-        community = Community.objects.filter(
-            pk=community_id,
-            members=request.user,
-        ).first()
-
-        if community is None:
-            raise ValueError(
-                "You must belong to the selected community "
-                "to publish a post there."
-            )
-
-        return audience, community
-
-    if str(raw_community_id).strip():
-        raise ValueError(
-            "A community can only be selected for "
-            "community-only posts."
-        )
-
-    return audience, None
 
 
 class MediaUploadView(APIView):
@@ -206,13 +150,8 @@ class MediaUploadView(APIView):
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
-        caption = str(
-            request.data.get("text", "") or ""
-        ).strip()
-
-        location = str(
-            request.data.get("location", "") or ""
-        ).strip()
+        caption = str(request.data.get("text", "") or "").strip()
+        location = str(request.data.get("location", "") or "").strip()
 
         if len(caption) > 5000 or len(location) > 200:
             return Response(
@@ -236,8 +175,6 @@ class MediaUploadView(APIView):
                 request.user,
             )
 
-            audience, community = resolve_post_audience(request)
-
         except ValueError as exc:
             return Response(
                 {"detail": str(exc)},
@@ -255,15 +192,12 @@ class MediaUploadView(APIView):
                     suffix in {".mp4", ".mov", ".m4v", ".webm"}
                     and not hasattr(upload, "temporary_file_path")
                 ):
-                    upload_type, metadata = inspect_video_compatible(
-                        upload
-                    )
+                    upload_type, metadata = inspect_video_compatible(upload)
+
                 else:
                     upload_type, metadata = inspect_upload(upload)
 
-                inspected.append(
-                    (upload, upload_type, metadata)
-                )
+                inspected.append((upload, upload_type, metadata))
 
             except (ValidationError, OSError) as exc:
                 errors.append(f"{upload.name}: {exc}")
@@ -277,6 +211,7 @@ class MediaUploadView(APIView):
         cutoff = timezone.now() - timedelta(minutes=5)
 
         with transaction.atomic():
+
             User.objects.select_for_update().get(
                 pk=request.user.pk
             )
@@ -295,8 +230,6 @@ class MediaUploadView(APIView):
                 location=location,
                 comments_hidden=hide_comments,
                 likes_hidden=hide_like_counts,
-                audience=audience,
-                community=community,
                 status=(
                     Post.Status.PUBLISHED
                     if len(inspected) <= available_slots
@@ -308,9 +241,8 @@ class MediaUploadView(APIView):
 
             assets = []
 
-            for index, (upload, media_type, metadata) in enumerate(
-                inspected
-            ):
+            for index, (upload, media_type, metadata) in enumerate(inspected):
+
                 queued = index >= available_slots
 
                 asset = MediaAsset.objects.create(
@@ -319,9 +251,7 @@ class MediaUploadView(APIView):
                     file=upload,
                     media_type=media_type,
                     video_kind=metadata.get("video_kind", ""),
-                    duration_seconds=metadata.get(
-                        "duration_seconds"
-                    ),
+                    duration_seconds=metadata.get("duration_seconds"),
                     width=metadata["width"],
                     height=metadata["height"],
                     status=(
@@ -345,12 +275,6 @@ class MediaUploadView(APIView):
             {
                 "post_id": post.pk,
                 "post_status": post.status,
-                "audience": post.audience,
-                "community": (
-                    post.community.pk
-                    if post.community
-                    else None
-                ),
                 "published_count": len(assets) - queued_count,
                 "queued_count": queued_count,
                 "message": (
@@ -361,7 +285,7 @@ class MediaUploadView(APIView):
                 ),
                 "media": MediaAssetSerializer(
                     assets,
-                    many=True,
+                    many=True
                 ).data,
             },
             status=status.HTTP_201_CREATED,
@@ -385,6 +309,7 @@ class MyQueuedMediaView(APIView):
         cutoff = timezone.now() - timedelta(minutes=5)
 
         with transaction.atomic():
+
             User.objects.select_for_update().get(
                 pk=request.user.pk
             )
@@ -431,14 +356,15 @@ class MyQueuedMediaView(APIView):
                 update_fields=("status", "published_at")
             )
 
-            has_queued_media = MediaAsset.objects.filter(
-                post=item.post,
-                status=MediaAsset.Status.QUEUED,
-            ).exists()
+            if not item.post.media.filter(
+                status=MediaAsset.Status.QUEUED
+            ).exists():
 
-            if not has_queued_media:
                 item.post.status = Post.Status.PUBLISHED
-                item.post.save(update_fields=("status",))
+
+                item.post.save(
+                    update_fields=("status",)
+                )
 
         return Response(
             {
