@@ -1,5 +1,7 @@
 from datetime import timedelta
 
+from datetime import timedelta
+
 from django.db.models import Count, Q
 from django.utils import timezone
 
@@ -29,7 +31,14 @@ def visible_posts_for(user):
         .filter(status=Post.Status.PUBLISHED)
         .filter(
             Q(author=user)
-            | Q(audience=Post.Audience.PUBLIC)
+            | Q(
+                audience=Post.Audience.PUBLIC,
+                author__is_private=False,
+            )
+            | Q(
+                audience=Post.Audience.PUBLIC,
+                author_id__in=followed_author_ids,
+            )
             | Q(
                 audience=Post.Audience.FOLLOWERS,
                 author_id__in=followed_author_ids,
@@ -74,6 +83,34 @@ class MyPostsView(generics.ListAPIView):
 class PostCreateView(generics.CreateAPIView):
     permission_classes = (IsAuthenticated,)
     serializer_class = PostSerializer
+
+    def perform_create(self, serializer):
+        from django.contrib.auth import get_user_model
+        from django.db import transaction
+        cutoff = timezone.now() - timedelta(minutes=5)
+        with transaction.atomic():
+            UserModel = get_user_model()
+            UserModel.objects.select_for_update().get(pk=self.request.user.pk)
+            recent_count = Post.objects.filter(
+                author=self.request.user,
+                created_at__gte=cutoff,
+            ).count()
+            if recent_count >= 3:
+                from rest_framework.exceptions import APIException
+                class PostLimit(APIException):
+                    status_code = 429
+                    default_detail = "You can publish up to 3 posts in any 5-minute period."
+                raise PostLimit()
+            serializer.save()
+
+
+class PostDeleteView(generics.DestroyAPIView):
+    permission_classes = (IsAuthenticated,)
+    serializer_class = PostSerializer
+    lookup_url_kwarg = "post_id"
+
+    def get_queryset(self):
+        return Post.objects.filter(author=self.request.user)
 
 
 class HomeFeedView(generics.ListAPIView):

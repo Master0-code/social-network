@@ -5,6 +5,7 @@ from .views import (
     PostCreateView,
     HomeFeedView,
     ExploreFeedView,
+    PostDeleteView,
 )
 from .upload_views import MediaUploadView, MyQueuedMediaView
 from .interaction_views import (
@@ -12,6 +13,7 @@ from .interaction_views import (
     PostBookmarkToggleView,
     PostCommentListCreateView,
     PostReportCreateView,
+    PostCommentDeleteView,
 )
 
 urlpatterns = [
@@ -20,6 +22,7 @@ urlpatterns = [
 
     path("feed/", HomeFeedView.as_view(), name="home-feed"),
     path("explore/", ExploreFeedView.as_view(), name="explore-feed"),
+    path("<int:post_id>/", PostDeleteView.as_view(), name="post-delete"),
 
     path(
         "<int:post_id>/like/",
@@ -35,6 +38,11 @@ urlpatterns = [
         "<int:post_id>/comments/",
         PostCommentListCreateView.as_view(),
         name="post-comments",
+    ),
+    path(
+        "comments/<int:comment_id>/",
+        PostCommentDeleteView.as_view(),
+        name="post-comment-delete",
     ),
     path(
         "<int:post_id>/report/",

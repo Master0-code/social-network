@@ -38,6 +38,7 @@ urlpatterns = [
     path("api/profile/", include("accounts.profile_urls")),
     path("api/posts/", include("content.urls")),
     path("api/communities/", include("content.community_urls")),
+    path("api/social/", include("content.social_urls")),
 ]
 
 if settings.DEBUG:

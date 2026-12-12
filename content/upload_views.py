@@ -261,13 +261,22 @@ class MediaUploadView(APIView):
                 pk=request.user.pk
             )
 
-            recent_count = MediaAsset.objects.filter(
-                owner=request.user,
-                published_at__gte=cutoff,
-                status=MediaAsset.Status.PUBLISHED,
+            recent_count = Post.objects.filter(
+                author=request.user,
+                created_at__gte=cutoff,
             ).count()
 
-            available_slots = max(0, 3 - recent_count)
+            if recent_count >= 3:
+                return Response(
+                    {
+                        "detail": (
+                            "You can publish up to 3 posts in any 5-minute "
+                            "period. Try again after an earlier post leaves "
+                            "the window."
+                        )
+                    },
+                    status=status.HTTP_429_TOO_MANY_REQUESTS,
+                )
 
             post = Post.objects.create(
                 author=request.user,
@@ -277,22 +286,14 @@ class MediaUploadView(APIView):
                 likes_hidden=hide_like_counts,
                 audience=audience,
                 community=community,
-                status=(
-                    Post.Status.PUBLISHED
-                    if len(inspected) <= available_slots
-                    else Post.Status.DRAFT
-                ),
+                status=Post.Status.PUBLISHED,
             )
 
             post.tagged_users.set(tagged_users)
 
             assets = []
 
-            for index, (upload, media_type, metadata) in enumerate(
-                inspected
-            ):
-                queued = index >= available_slots
-
+            for upload, media_type, metadata in inspected:
                 asset = MediaAsset.objects.create(
                     owner=request.user,
                     post=post,
@@ -302,35 +303,19 @@ class MediaUploadView(APIView):
                     duration_seconds=metadata.get("duration_seconds"),
                     width=metadata["width"],
                     height=metadata["height"],
-                    status=(
-                        MediaAsset.Status.QUEUED
-                        if queued
-                        else MediaAsset.Status.PUBLISHED
-                    ),
-                    published_at=(
-                        None if queued else timezone.now()
-                    ),
+                    status=MediaAsset.Status.PUBLISHED,
+                    published_at=timezone.now(),
                 )
 
                 assets.append(asset)
-
-        queued_count = sum(
-            item.status == MediaAsset.Status.QUEUED
-            for item in assets
-        )
 
         return Response(
             {
                 "post_id": post.pk,
                 "post_status": post.status,
-                "published_count": len(assets) - queued_count,
-                "queued_count": queued_count,
-                "message": (
-                    f"{queued_count} item(s) were saved in Pending Uploads "
-                    "because you reached the limit of 3 media items in 5 minutes."
-                    if queued_count
-                    else "Your post has been published."
-                ),
+                "published_count": len(assets),
+                "queued_count": 0,
+                "message": "Your post has been published.",
                 "media": MediaAssetSerializer(
                     assets,
                     many=True,
@@ -381,10 +366,9 @@ class MyQueuedMediaView(APIView):
                     status=status.HTTP_404_NOT_FOUND,
                 )
 
-            recent_count = MediaAsset.objects.filter(
-                owner=request.user,
-                published_at__gte=cutoff,
-                status=MediaAsset.Status.PUBLISHED,
+            recent_count = Post.objects.filter(
+                author=request.user,
+                created_at__gte=cutoff,
             ).count()
 
             if recent_count >= 3:

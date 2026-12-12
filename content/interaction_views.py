@@ -6,6 +6,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from .models import (
+    Notification,
     Post,
     PostBookmark,
     PostComment,
@@ -38,6 +39,14 @@ class PostLikeToggleView(APIView):
             liked = False
         else:
             liked = True
+            if post.author_id != request.user.pk:
+                Notification.objects.get_or_create(
+                    recipient=post.author,
+                    actor=request.user,
+                    type=Notification.Type.LIKE,
+                    post=post,
+                    text=f"{request.user.username} liked your post.",
+                )
 
         return Response({
             "post_id": post.pk,
@@ -113,6 +122,27 @@ class PostCommentListCreateView(generics.ListCreateAPIView):
             post=post,
             author=self.request.user,
         )
+        if post.author_id != self.request.user.pk:
+            Notification.objects.create(
+                recipient=post.author,
+                actor=self.request.user,
+                type=Notification.Type.COMMENT,
+                post=post,
+                text=f"{self.request.user.username} commented on your post.",
+            )
+
+
+class PostCommentDeleteView(APIView):
+    permission_classes = (IsAuthenticated,)
+
+    def delete(self, request, comment_id):
+        comment = get_object_or_404(
+            PostComment,
+            pk=comment_id,
+            author=request.user,
+        )
+        comment.delete()
+        return Response(status=status.HTTP_204_NO_CONTENT)
 
 
 class PostReportCreateView(generics.CreateAPIView):

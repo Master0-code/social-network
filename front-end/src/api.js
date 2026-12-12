@@ -9,9 +9,12 @@ async function request(path, options = {}) {
     .find((row) => row.startsWith("csrftoken="))
     ?.split("=")[1];
 
-  if (csrfToken && !["GET", "HEAD", "OPTIONS"].includes(
-    (options.method || "GET").toUpperCase()
-  )) {
+  if (
+    csrfToken &&
+    !["GET", "HEAD", "OPTIONS"].includes(
+      (options.method || "GET").toUpperCase()
+    )
+  ) {
     headers.set("X-CSRFToken", decodeURIComponent(csrfToken));
   }
 
@@ -30,7 +33,6 @@ async function request(path, options = {}) {
   });
 
   const contentType = response.headers.get("content-type") || "";
-
   let data;
 
   if (contentType.includes("application/json")) {
@@ -57,13 +59,15 @@ async function request(path, options = {}) {
   return data;
 }
 
-
 // --------------------------------------------------
 // Authentication
 // --------------------------------------------------
 
 export const getCurrentUser = () =>
   request("/api/auth/me/");
+
+// Compatibility with AuthGate.jsx
+export const getMe = getCurrentUser;
 
 export const login = (credentials) =>
   request("/api/auth/login/", {
@@ -82,7 +86,6 @@ export const register = (userData) =>
     body: JSON.stringify(userData),
   });
 
-
 // --------------------------------------------------
 // Profile
 // --------------------------------------------------
@@ -93,11 +96,11 @@ export const getProfile = (username) =>
 export const updateProfile = (profileData) =>
   request("/api/profile/update/", {
     method: "PATCH",
-    body: profileData instanceof FormData
-      ? profileData
-      : JSON.stringify(profileData),
+    body:
+      profileData instanceof FormData
+        ? profileData
+        : JSON.stringify(profileData),
   });
-
 
 // --------------------------------------------------
 // Posts and feeds
@@ -120,7 +123,6 @@ export const createPost = (postData) =>
     body: JSON.stringify(postData),
   });
 
-
 // --------------------------------------------------
 // Media uploads
 // --------------------------------------------------
@@ -131,6 +133,9 @@ export const uploadPostMedia = (formData) =>
     body: formData,
   });
 
+// Compatibility with App.jsx
+export const uploadMedia = uploadPostMedia;
+
 export const getPendingMedia = () =>
   request("/api/posts/media/pending/");
 
@@ -138,7 +143,6 @@ export const publishPendingMedia = (mediaId) =>
   request(`/api/posts/media/${mediaId}/publish/`, {
     method: "POST",
   });
-
 
 // --------------------------------------------------
 // Post interactions
@@ -154,6 +158,8 @@ export const togglePostBookmark = (postId) =>
     method: "POST",
   });
 
+export const deletePost = (postId) =>
+  request(`/api/posts/${postId}/`, { method: "DELETE" });
 
 // --------------------------------------------------
 // Comments
@@ -168,17 +174,18 @@ export const createPostComment = (postId, body) =>
     body: JSON.stringify({ body }),
   });
 
+export const deletePostComment = (commentId) =>
+  request(`/api/posts/comments/${commentId}/`, { method: "DELETE" });
 
 // --------------------------------------------------
 // Reports
 // --------------------------------------------------
 
-export const reportPost = (postId, reason, details = "") =>
+export const reportPost = (postId, reason, details = "", evidenceUrl = "") =>
   request(`/api/posts/${postId}/report/`, {
     method: "POST",
-    body: JSON.stringify({ reason, details }),
+    body: JSON.stringify({ reason, details, evidence_url: evidenceUrl }),
   });
-
 
 // --------------------------------------------------
 // Communities
@@ -201,4 +208,42 @@ export const joinCommunity = (communityId) =>
 export const leaveCommunity = (communityId) =>
   request(`/api/communities/${communityId}/leave/`, {
     method: "POST",
+  });
+
+export const getPeople = (search = "") =>
+  request(`/api/profile/people/${search ? `?search=${encodeURIComponent(search)}` : ""}`);
+
+export const followUser = (userId) =>
+  request(`/api/profile/users/${userId}/follow/`, { method: "POST" });
+
+export const unfollowUser = (userId) =>
+  request(`/api/profile/users/${userId}/follow/`, { method: "DELETE" });
+
+export const getNotifications = () =>
+  request("/api/social/notifications/");
+
+export const markNotificationsRead = (notificationId) =>
+  request(
+    notificationId
+      ? `/api/social/notifications/${notificationId}/read/`
+      : "/api/social/notifications/read/",
+    { method: "POST" },
+  );
+
+export const getThreads = () =>
+  request("/api/social/messages/");
+
+export const createThread = (username, text = "") =>
+  request("/api/social/messages/", {
+    method: "POST",
+    body: JSON.stringify({ username, text }),
+  });
+
+export const getThread = (threadId) =>
+  request(`/api/social/messages/${threadId}/`);
+
+export const sendThreadMessage = (threadId, text) =>
+  request(`/api/social/messages/${threadId}/`, {
+    method: "POST",
+    body: JSON.stringify({ text }),
   });

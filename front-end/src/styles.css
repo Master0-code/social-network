@@ -2320,3 +2320,108 @@ html[data-theme="light"] .story-more {
   padding-top: 12px;
   border-top: 1px solid var(--line);
 }
+
+.new-message-form {
+  grid-column: 1 / -1;
+  display: flex;
+  gap: 8px;
+  margin: 12px 0;
+}
+.new-message-form input {
+  flex: 1;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--panel);
+  color: var(--text);
+  padding: 9px 12px;
+}
+.notification-item {
+  display: grid;
+  gap: 3px;
+  width: 100%;
+  border: 0;
+  border-top: 1px solid var(--line);
+  background: none;
+  color: var(--text);
+  text-align: left;
+  padding: 10px;
+}
+.notification-item.read {
+  opacity: 0.62;
+}
+.notification-item span {
+  color: var(--muted);
+  font-size: 9px;
+}
+.comment-delete {
+  border: 0;
+  background: none;
+  color: #ff9eaa;
+  font-size: 9px;
+  align-self: center;
+}
+.report-modal {
+  display: grid;
+  gap: 12px;
+  padding-bottom: 16px;
+}
+.report-modal label {
+  display: grid;
+  gap: 6px;
+  padding: 0 18px;
+  color: var(--muted);
+  font-size: 10px;
+}
+.report-modal select,
+.report-modal textarea,
+.report-modal input {
+  width: 100%;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--panel2);
+  color: var(--text);
+  padding: 9px;
+  font: inherit;
+}
+.report-modal textarea {
+  min-height: 80px;
+}
+.report-modal > .primary-button,
+.report-modal > .auth-error {
+  margin: 0 18px;
+}
+.explore-periods {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 16px;
+}
+.explore-periods button {
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--panel);
+  color: var(--muted);
+  padding: 7px 11px;
+  font-size: 9px;
+}
+.explore-periods button.active {
+  border-color: #9273ed;
+  color: #bdaaff;
+}
+.explore-people,
+.explore-posts {
+  display: grid;
+  gap: 10px;
+  margin-top: 20px;
+}
+.explore-people h2,
+.explore-posts h2 {
+  margin: 0;
+  font-size: 15px;
+}
+.explore-avatar {
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  object-fit: cover;
+}

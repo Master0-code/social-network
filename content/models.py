@@ -228,6 +228,8 @@ class PostReport(models.Model):
         HATE = "hate", "Hate speech"
         VIOLENCE = "violence", "Violence or dangerous content"
         NUDITY = "nudity", "Nudity or sexual content"
+        COPYRIGHT = "copyright", "Copyright infringement"
+        AI_GENERATED = "ai_generated", "Undisclosed AI-generated content"
         FALSE_INFO = "false_info", "False information"
         OTHER = "other", "Other"
 
@@ -251,6 +253,7 @@ class PostReport(models.Model):
         choices=Reason.choices,
     )
     details = models.TextField(max_length=1000, blank=True)
+    evidence_url = models.URLField(max_length=2048, blank=True)
     status = models.CharField(
         max_length=12,
         choices=Status.choices,
@@ -269,3 +272,81 @@ class PostReport(models.Model):
 
     def __str__(self):
         return f"Report {self.pk} for post {self.post_id}"
+
+
+class DirectThread(models.Model):
+    user_low = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="direct_threads_low",
+    )
+    user_high = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="direct_threads_high",
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ("-created_at",)
+        constraints = [
+            models.UniqueConstraint(
+                fields=("user_low", "user_high"),
+                name="unique_direct_thread",
+            ),
+            models.CheckConstraint(
+                condition=~models.Q(user_low=models.F("user_high")),
+                name="no_self_direct_thread",
+            ),
+        ]
+
+
+class DirectMessage(models.Model):
+    thread = models.ForeignKey(
+        DirectThread,
+        on_delete=models.CASCADE,
+        related_name="messages",
+    )
+    sender = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="sent_direct_messages",
+    )
+    body = models.CharField(max_length=5000)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ("created_at", "id")
+
+
+class Notification(models.Model):
+    class Type(models.TextChoices):
+        LIKE = "like", "Like"
+        COMMENT = "comment", "Comment"
+        FOLLOW = "follow", "Follow"
+        MESSAGE = "message", "Message"
+
+    recipient = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="notifications",
+    )
+    actor = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="sent_notifications",
+    )
+    type = models.CharField(max_length=12, choices=Type.choices)
+    post = models.ForeignKey(
+        Post,
+        null=True,
+        blank=True,
+        on_delete=models.CASCADE,
+        related_name="notifications",
+    )
+    text = models.CharField(max_length=500)
+    read_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ("-created_at", "-id")

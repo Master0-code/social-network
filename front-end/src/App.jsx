@@ -2,10 +2,29 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   createCommunity,
   createPost,
+  createThread,
+  followUser,
+  getProfile,
+  getPeople,
+  updateProfile,
+  getNotifications,
+  getThread,
+  getThreads,
   getCommunities,
   getHomeFeed,
+  getExploreFeed,
+  getPostComments,
+  createPostComment,
+  deletePost,
+  deletePostComment,
+  togglePostLike,
+  togglePostBookmark,
+  reportPost,
   joinCommunity,
   leaveCommunity,
+  markNotificationsRead,
+  sendThreadMessage,
+  unfollowUser,
   uploadMedia,
 } from "./api.js";
 import {
@@ -61,7 +80,6 @@ import {
   Zap,
 } from "lucide-react";
 
-const people = [];
 const navItems = [
   { id: "Home", icon: Home },
   { id: "Explore", icon: Compass },
@@ -173,6 +191,13 @@ function App({ user, onLogout }) {
     };
   }, []);
   const [posts, setPosts] = useState([]);
+  const [explorePosts, setExplorePosts] = useState([]);
+  const [explorePeriod, setExplorePeriod] = useState("all");
+  const [suggestions, setSuggestions] = useState([]);
+  const [explorePeople, setExplorePeople] = useState([]);
+  const [notificationItems, setNotificationItems] = useState([]);
+  const [newMessageUsername, setNewMessageUsername] = useState("");
+  const [showNewMessage, setShowNewMessage] = useState(false);
   const [postsLoading, setPostsLoading] = useState(true);
   const [postError, setPostError] = useState("");
   const [publishing, setPublishing] = useState(false);
@@ -188,12 +213,14 @@ function App({ user, onLogout }) {
   const [notice, setNotice] = useState("");
   const [notifications, setNotifications] = useState(false);
   const [messages, setMessages] = useState([]);
-  const [selectedChat, setSelectedChat] = useState(1);
+  const [selectedChat, setSelectedChat] = useState(null);
   const [chatText, setChatText] = useState("");
   const [chatHistory, setChatHistory] = useState({});
   const [followed, setFollowed] = useState([]);
   const [commentTarget, setCommentTarget] = useState(null);
   const [commentText, setCommentText] = useState("");
+  const [reportTarget, setReportTarget] = useState(null);
+  const [profileData, setProfileData] = useState(null);
   const [settings, setSettings] = useState(() =>
     readStore("orbit-settings", {
       private: false,
@@ -213,12 +240,13 @@ function App({ user, onLogout }) {
     time: new Date(post.created_at).toLocaleString(),
     scope: "Public",
     tags: post.tagged_users || [],
-    likes: 0,
+    likes: post.likes_count || 0,
     comments: [],
-    liked: false,
-    saved: false,
+    liked: Boolean(post.liked),
+    saved: Boolean(post.saved),
     hideLikes: post.hide_like_counts,
     hideComments: post.hide_comments,
+    canDelete: Boolean(post.can_delete),
     image: post.media?.[0]?.url || null,
   });
 
@@ -237,6 +265,90 @@ function App({ user, onLogout }) {
   };
 
   useEffect(() => { refreshPosts(); }, []);
+
+  useEffect(() => {
+    if (handle) {
+      getProfile(handle)
+        .then(setProfileData)
+        .catch(() => {});
+    }
+  }, [handle]);
+
+  useEffect(() => {
+    getPeople()
+      .then(setSuggestions)
+      .catch(() => {});
+  }, []);
+
+  useEffect(() => {
+    getNotifications()
+      .then(setNotificationItems)
+      .catch(() => {});
+  }, []);
+
+  useEffect(() => {
+    if (active !== "Messages") return;
+    getThreads()
+      .then((items) => {
+        setMessages(items.map((thread) => ({
+          id: thread.id,
+          name: thread.user.username,
+          avatar: thread.user.username.slice(0, 2).toUpperCase(),
+          tone: "violet",
+          last: thread.last_message,
+          time: new Date(thread.updated_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+        })));
+        setSelectedChat((current) => current || items[0]?.id || null);
+      })
+      .catch(() => {});
+  }, [active]);
+
+  useEffect(() => {
+    if (active !== "Messages" || !selectedChat) return;
+    getThread(selectedChat)
+      .then((thread) => setChatHistory((current) => ({
+        ...current,
+        [selectedChat]: thread.messages.map((message) => ({
+          ...message,
+          from: message.sender_id === user.id ? "me" : "them",
+          time: new Date(message.created_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+        })),
+      })))
+      .catch(() => {});
+  }, [active, selectedChat, user.id]);
+
+  useEffect(() => {
+    if (active !== "Explore") return;
+    let cancelled = false;
+    getExploreFeed(explorePeriod)
+      .then((items) => {
+        if (!cancelled) setExplorePosts((Array.isArray(items) ? items : items.results || []).map(mapPost));
+      })
+      .catch(() => {});
+    getPeople(query)
+      .then((items) => {
+        if (!cancelled) setExplorePeople(items);
+      })
+      .catch(() => {});
+    return () => { cancelled = true; };
+  }, [active, query, explorePeriod]);
+
+  useEffect(() => {
+    if (!commentTarget) return;
+    getPostComments(commentTarget)
+      .then((comments) => {
+        updatePost(commentTarget, (post) => ({
+          ...post,
+          comments: comments.map((comment) => ({
+            id: comment.id,
+            user: comment.author?.username || "Orbit member",
+            text: comment.body,
+            canDelete: comment.can_delete,
+          })),
+        }));
+      })
+      .catch((error) => toast(error.message || "Could not load comments."));
+  }, [commentTarget]);
 
   useEffect(() => {
     if (active !== "Groups") return;
@@ -306,27 +418,99 @@ function App({ user, onLogout }) {
     tone: "violet",
   };
   const chatItems = chatHistory[selectedChat] || [];
-  const toggleFollow = (name) =>
-    setFollowed((a) =>
-      a.includes(name) ? a.filter((n) => n !== name) : [...a, name],
-    );
-  const addComment = (id) => {
-    if (!commentText.trim()) return;
-    updatePost(id, (p) => ({
-      ...p,
-      comments: [
-        ...p.comments,
-        { id: Date.now(), user: "You", text: commentText.trim() },
-      ],
-    }));
-    setCommentText("");
-    setCommentTarget(null);
-    toast("Comment added");
+  const toggleFollow = async (person) => {
+    const id = typeof person === "object" ? person.id : null;
+    if (!id) return;
+    try {
+      if (person.is_following) {
+        await unfollowUser(id);
+      } else {
+        await followUser(id);
+      }
+      const replace = (items) => items.map((item) =>
+        item.id === id ? { ...item, is_following: !person.is_following } : item,
+      );
+      setSuggestions(replace);
+      setExplorePeople(replace);
+    } catch (error) {
+      toast(error.message || "Could not update follow status.");
+    }
   };
-  const sendMessage = () => {
+  const addComment = async (id) => {
+    if (!commentText.trim()) return;
+    try {
+      await createPostComment(id, commentText.trim());
+      const comments = await getPostComments(id);
+      updatePost(id, (post) => ({
+        ...post,
+        comments: comments.map((comment) => ({
+          id: comment.id,
+          user: comment.author?.username || "Orbit member",
+          text: comment.body,
+          canDelete: comment.can_delete,
+        })),
+        commentsCount: post.commentsCount + 1,
+      }));
+      setCommentText("");
+      setCommentTarget(null);
+      toast("Comment added");
+    } catch (error) {
+      toast(error.message || "Could not add comment.");
+    }
+  };
+  const sendMessage = async () => {
     if (!chatText.trim()) return;
-    toast("Messaging API is not implemented on the backend yet.");
-    setChatText("");
+    if (!selectedChat) {
+      toast("Choose a conversation first.");
+      return;
+    }
+    try {
+      const sent = await sendThreadMessage(selectedChat, chatText.trim());
+      setChatHistory((current) => ({
+        ...current,
+        [selectedChat]: [
+          ...(current[selectedChat] || []),
+          {
+            ...sent,
+            from: "me",
+            time: new Date(sent.created_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+          },
+        ],
+      }));
+      setChatText("");
+    } catch (error) {
+      toast(error.message || "Could not send message.");
+    }
+  };
+  const startConversation = async (event) => {
+    event?.preventDefault?.();
+    if (!newMessageUsername.trim()) return;
+    try {
+      const thread = await createThread(newMessageUsername.trim());
+      setSelectedChat(thread.id);
+      setNewMessageUsername("");
+      setShowNewMessage(false);
+      setMessages((items) => [{
+        id: thread.id,
+        name: thread.user.username,
+        avatar: thread.user.username.slice(0, 2).toUpperCase(),
+        tone: "violet",
+        last: thread.last_message,
+        time: new Date(thread.updated_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+      }, ...items.filter((item) => item.id !== thread.id)]);
+    } catch (error) {
+      toast(error.message || "Could not start conversation.");
+    }
+  };
+  const removePost = async (postId) => {
+    try {
+      await deletePost(postId);
+      setPosts((items) => items.filter((post) => post.id !== postId));
+      setExplorePosts((items) => items.filter((post) => post.id !== postId));
+      toast("Post deleted.");
+    } catch (error) {
+      toast(error.message || "Could not delete post.");
+    }
   };
   const titleMap = {
     Home: "Your orbit",
@@ -348,17 +532,6 @@ function App({ user, onLogout }) {
             orbit<span className="brand-dot">.</span>
           </span>
         </button>
-        <button className="workspace-switch">
-          <span className="workspace-icon">
-            <Users size={17} />
-          </span>
-          <span>
-            <b>Orbit</b>
-            <small>Your social network</small>
-          </span>
-          <ChevronDown size={15} />
-        </button>
-        <div className="side-label">MENU</div>
         <nav className="main-nav">
           {navItems.map(({ id, icon: Icon, badge }) => (
             <button
@@ -372,27 +545,7 @@ function App({ user, onLogout }) {
             </button>
           ))}
         </nav>
-        <div className="side-label community-label">
-          YOUR SPACE{" "}
-          <button
-            onClick={() =>
-              navigate("Groups")
-            }
-          >
-            <Plus size={15} />
-          </button>
-        </div>
         <div className="sidebar-bottom">
-          <div className="upgrade-card">
-            <div className="upgrade-orb">
-              <Sparkles size={16} />
-            </div>
-            <b>Make your space</b>
-            <p>Build a community around what matters.</p>
-            <button onClick={() => navigate("Groups")}>
-              Explore communities <ArrowRight size={14} />
-            </button>
-          </div>
           <button
             className={
               active === "Settings" ? "user-mini selected" : "user-mini"
@@ -417,8 +570,6 @@ function App({ user, onLogout }) {
             orbit<span className="brand-dot">.</span>
           </div>
           <div className="breadcrumb">
-            <span>Workspace</span>
-            <ChevronRight size={14} />
             <b>{titleMap[active] || active}</b>
           </div>
           <div className="top-actions">
@@ -450,11 +601,37 @@ function App({ user, onLogout }) {
                 <div className="notification-pop">
                   <div className="pop-head">
                     <b>Notifications</b>
+                    <button
+                      onClick={async () => {
+                        await markNotificationsRead();
+                        setNotificationItems((items) =>
+                          items.map((item) => ({ ...item, read: true })),
+                        );
+                      }}
+                    >
+                      Mark all read
+                    </button>
                     <button onClick={() => setNotifications(false)}>
                       <X size={15} />
                     </button>
                   </div>
-                  <p className="muted">No notifications yet.</p>
+                  {notificationItems.length ? notificationItems.map((item) => (
+                    <button
+                      className={item.read ? "notification-item read" : "notification-item"}
+                      key={item.id}
+                      onClick={async () => {
+                        await markNotificationsRead(item.id);
+                        setNotificationItems((items) =>
+                          items.map((current) =>
+                            current.id === item.id ? { ...current, read: true } : current,
+                          ),
+                        );
+                      }}
+                    >
+                      <b>{item.actor}</b>
+                      <span>{item.text}</span>
+                    </button>
+                  )) : <p className="muted">No notifications yet.</p>}
                 </div>
               )}
             </div>
@@ -487,50 +664,6 @@ function App({ user, onLogout }) {
               </section>
               <div className="home-grid">
                 <section className="feed-column">
-                  <div className="story-strip">
-                    <div className="story-heading">
-                      <b>Your communities</b>
-                      <button onClick={() => navigate("Groups")}>
-                        View all <ArrowRight size={14} />
-                      </button>
-                    </div>
-                    <div className="stories">
-                      <button
-                        className="story add-story"
-                        onClick={() => setComposer(true)}
-                      >
-                        <span className="story-ring">
-                          <Plus size={20} />
-                        </span>
-                        <span>Your story</span>
-                      </button>
-                      {people.map((p) => (
-                        <button
-                          className="story"
-                          key={p.handle}
-                          onClick={() =>
-                            toast(
-                              p.name + "’s story is not available in this demo",
-                            )
-                          }
-                        >
-                          <span className="story-ring">
-                            <Avatar initials={p.avatar} tone={p.tone} />
-                          </span>
-                          <span>{p.name.split(" ")[0]}</span>
-                        </button>
-                      ))}
-                      <button
-                        className="story"
-                        onClick={() => navigate("Groups")}
-                      >
-                        <span className="story-ring">
-                          <span className="story-more">+8</span>
-                        </span>
-                        <span>More</span>
-                      </button>
-                    </div>
-                  </div>
                   <div className="feed-toolbar">
                     <div className="feed-tabs">
                       {["For you", "Public"].map((x) => (
@@ -559,17 +692,30 @@ function App({ user, onLogout }) {
                       <PostCard
                         key={p.id}
                         post={p}
-                        onLike={() =>
-                          updatePost(p.id, (x) => ({
-                            ...x,
-                            liked: !x.liked,
-                            likes: x.likes + (x.liked ? -1 : 1),
-                          }))
-                        }
-                        onSave={() =>
-                          updatePost(p.id, (x) => ({ ...x, saved: !x.saved }))
-                        }
+                        onLike={async () => {
+                          try {
+                            const result = await togglePostLike(p.id);
+                            updatePost(p.id, (x) => ({
+                              ...x,
+                              liked: result.liked,
+                              likes: result.likes_count,
+                            }));
+                          } catch (error) {
+                            toast(error.message || "Could not update like.");
+                          }
+                        }}
+                        onSave={async () => {
+                          try {
+                            const result = await togglePostBookmark(p.id);
+                            updatePost(p.id, (x) => ({ ...x, saved: result.saved }));
+                          } catch (error) {
+                            toast(error.message || "Could not update bookmark.");
+                          }
+                        }}
                         onComment={() => setCommentTarget(p.id)}
+                        onReport={() => setReportTarget(p.id)}
+                        canDelete={p.canDelete}
+                        onDelete={() => removePost(p.id)}
                         onShare={() => {
                           navigator.clipboard?.writeText(
                             location.origin + "/#post-" + p.id,
@@ -621,22 +767,18 @@ function App({ user, onLogout }) {
                         See all
                       </button>
                     </div>
-                    {people.map((p) => (
-                      <div className="person-row" key={p.handle}>
-                        <Avatar initials={p.avatar} tone={p.tone} />
+                    {suggestions.slice(0, 5).map((p) => (
+                      <div className="person-row" key={p.id}>
+                        <Avatar initials={(p.username || "?").slice(0, 2).toUpperCase()} tone="violet" />
                         <span>
-                          <b>{p.name}</b>
-                          <small>{p.detail}</small>
+                          <b>{p.username}</b>
+                          <small>{p.bio || "Orbit member"}</small>
                         </span>
                         <button
-                          className={
-                            followed.includes(p.handle)
-                              ? "follow-button following"
-                              : "follow-button"
-                          }
-                          onClick={() => toggleFollow(p.handle)}
+                          className={p.is_following ? "follow-button following" : "follow-button"}
+                          onClick={() => toggleFollow(p)}
                         >
-                          {followed.includes(p.handle) ? (
+                          {p.is_following ? (
                             <Check size={15} />
                           ) : (
                             <Plus size={15} />
@@ -664,12 +806,14 @@ function App({ user, onLogout }) {
           )}
           {active === "Explore" && (
             <Explore
-              posts={posts}
+              posts={explorePosts}
+              people={explorePeople}
               query={query}
               setQuery={setQuery}
+              period={explorePeriod}
+              setPeriod={setExplorePeriod}
               onPost={() => navigate("Home")}
               onFollow={toggleFollow}
-              followed={followed}
             />
           )}
           {active === "Messages" && (
@@ -681,12 +825,20 @@ function App({ user, onLogout }) {
               </div>
               <button
                 className="primary-button"
-                onClick={() =>
-                  toast("Start a conversation after connecting your account")
-                }
+                onClick={() => setShowNewMessage((value) => !value)}
               >
                 <Plus size={17} /> New message
               </button>
+              {showNewMessage && (
+                <form className="new-message-form" onSubmit={startConversation}>
+                  <input
+                    value={newMessageUsername}
+                    onChange={(event) => setNewMessageUsername(event.target.value)}
+                    placeholder="Orbit username"
+                  />
+                  <button className="primary-button" type="submit">Start</button>
+                </form>
+              )}
               <div className="messages-layout">
                 <div className="chat-list">
                   <div className="chat-search">
@@ -771,13 +923,14 @@ function App({ user, onLogout }) {
                       onChange={(e) => setChatText(e.target.value)}
                       onKeyDown={(e) => e.key === "Enter" && sendMessage()}
                       placeholder="Write a message..."
+                      disabled={!selectedChat}
                     />
                     <IconButton
                       icon={Smile}
                       label="Add emoji"
                       onClick={() => setChatText((t) => t + " 🙂")}
                     />
-                    <button className="send-button" onClick={sendMessage}>
+                    <button className="send-button" onClick={sendMessage} disabled={!selectedChat}>
                       <Send size={17} />
                     </button>
                   </div>
@@ -811,17 +964,26 @@ function App({ user, onLogout }) {
                     <PostCard
                       key={p.id}
                       post={p}
-                      onLike={() =>
-                        updatePost(p.id, (x) => ({
-                          ...x,
-                          liked: !x.liked,
-                          likes: x.likes + (x.liked ? -1 : 1),
-                        }))
-                      }
-                      onSave={() =>
-                        updatePost(p.id, (x) => ({ ...x, saved: !x.saved }))
-                      }
+                      onLike={async () => {
+                        try {
+                          const result = await togglePostLike(p.id);
+                          updatePost(p.id, (x) => ({ ...x, liked: result.liked, likes: result.likes_count }));
+                        } catch (error) {
+                          toast(error.message || "Could not update like.");
+                        }
+                      }}
+                      onSave={async () => {
+                        try {
+                          const result = await togglePostBookmark(p.id);
+                          updatePost(p.id, (x) => ({ ...x, saved: result.saved }));
+                        } catch (error) {
+                          toast(error.message || "Could not update bookmark.");
+                        }
+                      }}
                       onComment={() => setCommentTarget(p.id)}
+                      onReport={() => setReportTarget(p.id)}
+                      canDelete={p.canDelete}
+                      onDelete={() => removePost(p.id)}
                       onShare={() => toast("Post link copied")}
                       onProfile={() => navigate("Profile")}
                     />
@@ -841,7 +1003,7 @@ function App({ user, onLogout }) {
           )}
           {active === "Profile" && (
             <Profile
-              user={user}
+              user={{ ...user, ...profileData }}
               posts={posts}
               onEdit={() => setProfileEdit(true)}
               tab={profileTab}
@@ -886,6 +1048,7 @@ function App({ user, onLogout }) {
       {composer && (
   <Composer
     user={user}
+    communities={communities}
     displayName={displayName}
     handle={handle}
     initials={initials}
@@ -901,6 +1064,9 @@ function App({ user, onLogout }) {
           form.append("location", data.location);
           form.append("hide_like_counts", String(data.hideLikes));
           form.append("hide_comments", String(data.hideComments));
+          form.append("audience", data.audienceValue);
+          if (data.communityId) form.append("community", String(data.communityId));
+          form.append("tagged_users", JSON.stringify(data.tagPeople));
           const result = await uploadMedia(form);
           await refreshPosts();
           toast(result.message || "Media post uploaded.");
@@ -910,6 +1076,9 @@ function App({ user, onLogout }) {
             location: data.location,
             hide_like_counts: data.hideLikes,
             hide_comments: data.hideComments,
+            audience: data.audienceValue,
+            community: data.communityId,
+            tagged_users: data.tagPeople,
           });
           setPosts((current) => [mapPost(savedPost), ...current]);
           toast("Post published.");
@@ -958,6 +1127,30 @@ function App({ user, onLogout }) {
                       <b>{c.user}</b>
                       {c.text}
                     </p>
+                    {c.canDelete && (
+                      <button
+                        className="comment-delete"
+                        onClick={async () => {
+                          try {
+                            await deletePostComment(c.id);
+                            const comments = await getPostComments(commentTarget);
+                            updatePost(commentTarget, (post) => ({
+                              ...post,
+                              comments: comments.map((comment) => ({
+                                id: comment.id,
+                                user: comment.author?.username || "Orbit member",
+                                text: comment.body,
+                                canDelete: comment.can_delete,
+                              })),
+                            }));
+                          } catch (error) {
+                            toast(error.message || "Could not delete comment.");
+                          }
+                        }}
+                      >
+                        Delete
+                      </button>
+                    )}
                   </div>
                 ))}
               {!posts.find((p) => p.id === commentTarget)?.comments.length && (
@@ -984,6 +1177,18 @@ function App({ user, onLogout }) {
         </div>
       )}
 
+      {reportTarget && (
+        <ReportDialog
+          postId={reportTarget}
+          onClose={() => setReportTarget(null)}
+          onSubmit={async (reason, details, evidenceUrl) => {
+            await reportPost(reportTarget, reason, details, evidenceUrl);
+            setReportTarget(null);
+            toast("Report submitted.");
+          }}
+        />
+      )}
+
       {profileEdit && (
   <ProfileEditor
     user={user}
@@ -1008,7 +1213,59 @@ function ArrowUpRightIcon() {
 function AvatarNav() {
   return <span className="nav-avatar">HS</span>;
 }
-function PostCard({ post: p, onLike, onSave, onComment, onShare, onProfile }) {
+function ReportDialog({ postId, onClose, onSubmit }) {
+  const [reason, setReason] = useState("spam");
+  const [details, setDetails] = useState("");
+  const [evidenceUrl, setEvidenceUrl] = useState("");
+  const [error, setError] = useState("");
+  const submit = async (event) => {
+    event.preventDefault();
+    if (!details.trim()) {
+      setError("Add a brief explanation.");
+      return;
+    }
+    try {
+      await onSubmit(reason, details.trim(), evidenceUrl.trim());
+    } catch (submitError) {
+      setError(submitError.message || "Could not submit report.");
+    }
+  };
+  return (
+    <div className="modal-backdrop" onMouseDown={(event) => event.target === event.currentTarget && onClose()}>
+      <form className="comment-modal report-modal" onSubmit={submit}>
+        <div className="modal-head">
+          <b>Report post</b>
+          <IconButton icon={X} label="Close report" onClick={onClose} />
+        </div>
+        <label>
+          <span>Reason</span>
+          <select value={reason} onChange={(event) => setReason(event.target.value)}>
+            <option value="spam">Spam</option>
+            <option value="harassment">Harassment or bullying</option>
+            <option value="hate">Hate speech</option>
+            <option value="violence">Violence or dangerous content</option>
+            <option value="nudity">Nudity or sexual content</option>
+            <option value="copyright">Copyright infringement</option>
+            <option value="ai_generated">Undisclosed AI-generated content</option>
+            <option value="false_info">False information</option>
+            <option value="other">Other</option>
+          </select>
+        </label>
+        <label>
+          <span>Brief explanation</span>
+          <textarea value={details} onChange={(event) => setDetails(event.target.value)} maxLength={1000} required />
+        </label>
+        <label>
+          <span>Evidence link (optional)</span>
+          <input type="url" value={evidenceUrl} onChange={(event) => setEvidenceUrl(event.target.value)} placeholder="https://…" />
+        </label>
+        {error && <div className="auth-error" role="alert">{error}</div>}
+        <button className="primary-button" type="submit">Submit report</button>
+      </form>
+    </div>
+  );
+}
+function PostCard({ post: p, onLike, onSave, onComment, onShare, onProfile, onReport, canDelete, onDelete }) {
   const [expanded, setExpanded] = useState(false);
   return (
     <article className="post-card" id={"post-" + p.id}>
@@ -1050,7 +1307,10 @@ function PostCard({ post: p, onLike, onSave, onComment, onShare, onProfile }) {
               {p.saved ? "Remove bookmark" : "Save post"}
             </button>
             <button onClick={onShare}>Copy post link</button>
-            <button onClick={() => setExpanded(false)}>Report post</button>
+            <button onClick={() => { setExpanded(false); onReport?.(); }}>Report post</button>
+            {canDelete && (
+              <button onClick={() => { setExpanded(false); onDelete?.(); }}>Delete post</button>
+            )}
           </div>
         )}
       </div>
@@ -1098,6 +1358,7 @@ function PostCard({ post: p, onLike, onSave, onComment, onShare, onProfile }) {
 }
 function Composer({
   user,
+  communities,
   displayName,
   handle,
   initials,
@@ -1111,6 +1372,7 @@ function Composer({
   const [location, setLocation] = useState("");
   const [tags, setTags] = useState("");
   const [audience, setAudience] = useState("Everyone");
+  const [communityId, setCommunityId] = useState("");
   const [hideLikes, setHideLikes] = useState(false);
   const [hideComments, setHideComments] = useState(false);
   const [warning, setWarning] = useState(false);
@@ -1176,6 +1438,13 @@ function Composer({
       hideLikes,
       hideComments,
       audience,
+      audienceValue:
+        audience === "Followers"
+          ? "followers"
+          : audience === "Community members"
+            ? "community"
+            : "public",
+      communityId: communityId ? Number(communityId) : null,
       tagPeople: tagPeople
         .split(",")
         .map((t) => t.trim())
@@ -1333,9 +1602,20 @@ function Composer({
                 <option>Everyone</option>
                 <option>Followers</option>
                 <option>Community members</option>
-                <option>Only me</option>
+                <option>Public</option>
               </select>
             </label>
+            {audience === "Community members" && (
+              <label>
+                <span>Community</span>
+                <select value={communityId} onChange={(event) => setCommunityId(event.target.value)} required>
+                  <option value="">Select a community</option>
+                  {communities.map((community) => (
+                    <option key={community.id} value={community.id}>{community.name}</option>
+                  ))}
+                </select>
+              </label>
+            )}
           </div>
 
           <details className="advanced-options">
@@ -1411,7 +1691,16 @@ function Composer({
     </div>
   );
 }
-function Explore({ posts, query, setQuery, onPost }) {
+function Explore({
+  posts,
+  people,
+  query,
+  setQuery,
+  period,
+  setPeriod,
+  onFollow,
+  onPost,
+}) {
   return (
     <>
       <div className="page-heading">
@@ -1430,13 +1719,59 @@ function Explore({ posts, query, setQuery, onPost }) {
         />
         <button onClick={() => setQuery("")}>Clear</button>
       </div>
-      <div className="empty-state">
-        <Compass size={26} />
-        <b>Explore is waiting for community data</b>
-        <p>
-          Community discovery will appear when its backend API is implemented.
-        </p>
+      <div className="explore-periods">
+        {[
+          ["today", "Today"],
+          ["week", "Last 7 days"],
+          ["month", "Last 30 days"],
+          ["year", "Last year"],
+          ["all", "All time"],
+        ].map(([value, label]) => (
+          <button
+            key={value}
+            className={period === value ? "active" : ""}
+            onClick={() => setPeriod(value)}
+          >
+            {label}
+          </button>
+        ))}
       </div>
+      <section className="explore-people">
+        <h2>Accounts</h2>
+        {people?.length ? people.map((person) => (
+          <div className="person-row" key={person.id}>
+            {person.profile_picture ? (
+              <img className="explore-avatar" src={person.profile_picture} alt="" />
+            ) : (
+              <Avatar initials={person.username.slice(0, 2).toUpperCase()} tone="violet" />
+            )}
+            <span>
+              <b>{person.username}</b>
+              <small>{person.bio || "Orbit member"}</small>
+            </span>
+            <button
+              className={person.is_following ? "follow-button following" : "follow-button"}
+              onClick={() => onFollow(person)}
+            >
+              {person.is_following ? "Following" : "Follow"}
+            </button>
+          </div>
+        )) : <p className="muted">No accounts found.</p>}
+      </section>
+      <section className="explore-posts">
+        <h2>Posts</h2>
+        {posts.length ? posts.map((post) => (
+          <PostCard
+            key={post.id}
+            post={post}
+            onLike={() => {}}
+            onSave={() => {}}
+            onComment={() => {}}
+            onShare={() => {}}
+            onProfile={onPost}
+          />
+        )) : <p className="muted">No posts found for this period.</p>}
+      </section>
     </>
   );
 }
@@ -1570,11 +1905,11 @@ function Profile({ user, posts, onEdit, tab, setTab }) {
 
         <div className="profile-counts">
           <b>
-            0 <small>Following</small>
+            {user?.following_count || 0} <small>Following</small>
           </b>
 
           <b>
-            0 <small>Followers</small>
+            {user?.followers_count || 0} <small>Followers</small>
           </b>
 
           <b>
@@ -1682,7 +2017,15 @@ function SettingsPage({ settings, setSettings, theme, setTheme, toast }) {
           title="Private account"
           detail="Limit who can see your profile and posts."
           value={settings.private}
-          onChange={() => toggle("private")}
+          onChange={async () => {
+            const next = !settings.private;
+            toggle("private");
+            try {
+              await updateProfile({ is_private: next });
+            } catch (error) {
+              toast(error.message || "Could not update account privacy.");
+            }
+          }}
         />
         <SettingToggle
           title="Online status"
@@ -1780,10 +2123,20 @@ function ProfileEditor({ user, displayName, onClose, toast }) {
 
         <button
           className="primary-button"
-          onClick={() => {
-            toast(
-              "Profile changes are not saved yet. Backend profile API is required."
-            );
+          onClick={async () => {
+            try {
+              const parts = name.trim().split(/\s+/);
+              await updateProfile({
+                first_name: parts.shift() || "",
+                last_name: parts.join(" "),
+                bio: bio.trim(),
+                is_private: Boolean(user?.is_private),
+              });
+              toast("Profile updated.");
+              onClose();
+            } catch (error) {
+              toast(error.message || "Could not update profile.");
+            }
           }}
         >
           Save changes
