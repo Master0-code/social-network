@@ -1,4 +1,5 @@
-
+import json
+from django.contrib.auth import get_user_model
 from django.contrib.auth import authenticate, login, logout
 from django.views.decorators.csrf import ensure_csrf_cookie
 
@@ -8,6 +9,24 @@ from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 
 from .serializers import RegisterSerializer, UserSerializer
+
+
+def get_request_data(request):
+    """
+    Accept normal parsed request data and JSON strings.
+    """
+    data = request.data
+
+    if isinstance(data, str):
+        try:
+            data = json.loads(data)
+        except json.JSONDecodeError:
+            return None
+
+    if not isinstance(data, dict):
+        return None
+
+    return data
 
 
 @ensure_csrf_cookie
@@ -20,24 +39,61 @@ def csrf_token(request):
 @api_view(["POST"])
 @permission_classes([AllowAny])
 def register(request):
-    serializer = RegisterSerializer(data=request.data)
+    data = get_request_data(request)
+
+    if data is None:
+        return Response(
+            {"detail": "Invalid registration data."},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+
+    serializer = RegisterSerializer(data=data)
 
     if serializer.is_valid():
+        User = get_user_model()
+
         user = serializer.save()
+        user = User.objects.get(username=data.get("username"))
         login(request, user)
+
         return Response(
             UserSerializer(user).data,
             status=status.HTTP_201_CREATED,
         )
 
-    return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+    return Response(
+        serializer.errors,
+        status=status.HTTP_400_BAD_REQUEST,
+    )
 
 
 @api_view(["POST"])
 @permission_classes([AllowAny])
 def login_view(request):
-    username = request.data.get("username", "").strip()
-    password = request.data.get("password", "")
+    data = get_request_data(request)
+
+    if data is None:
+        return Response(
+            {"detail": "Invalid login data. Expected JSON object."},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+
+    username = data.get("username", "")
+    password = data.get("password", "")
+
+    if not isinstance(username, str) or not isinstance(password, str):
+        return Response(
+            {"detail": "Username and password must be text."},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+
+    username = username.strip()
+
+    if not username or not password:
+        return Response(
+            {"detail": "Username and password are required."},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
 
     user = authenticate(
         request,
@@ -52,6 +108,7 @@ def login_view(request):
         )
 
     login(request, user)
+
     return Response(UserSerializer(user).data)
 
 
@@ -59,6 +116,7 @@ def login_view(request):
 @permission_classes([IsAuthenticated])
 def logout_view(request):
     logout(request)
+
     return Response({"detail": "Logged out successfully."})
 
 
@@ -68,8 +126,16 @@ def me(request):
     if request.method == "GET":
         return Response(UserSerializer(request.user).data)
 
+    data = get_request_data(request)
+
+    if data is None:
+        return Response(
+            {"detail": "Invalid profile data."},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+
     allowed_fields = {"first_name", "last_name"}
-    unexpected_fields = set(request.data.keys()) - allowed_fields
+    unexpected_fields = set(data.keys()) - allowed_fields
 
     if unexpected_fields:
         return Response(
@@ -77,20 +143,23 @@ def me(request):
             status=status.HTTP_400_BAD_REQUEST,
         )
 
-    if "first_name" in request.data:
-        request.user.first_name = request.data["first_name"]
+    if "first_name" in data:
+        request.user.first_name = data["first_name"]
 
-    if "last_name" in request.data:
-        request.user.last_name = request.data["last_name"]
+    if "last_name" in data:
+        request.user.last_name = data["last_name"]
 
     request.user.save()
+
     return Response(UserSerializer(request.user).data)
 
-#added delete. so i can delte in the api. (still dont know how its works. but is working... )
+
 @api_view(["DELETE"])
 @permission_classes([IsAuthenticated])
 def delete_account(request):
     user = request.user
+
     logout(request)
     user.delete()
+
     return Response(status=status.HTTP_204_NO_CONTENT)
