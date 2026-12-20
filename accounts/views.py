@@ -1,6 +1,12 @@
 import json
-from django.contrib.auth import get_user_model
-from django.contrib.auth import authenticate, login, logout
+
+from django.contrib.auth import (
+    authenticate,
+    get_user_model,
+    login,
+    logout,
+)
+from django.middleware.csrf import get_token
 from django.views.decorators.csrf import ensure_csrf_cookie
 
 from rest_framework import status
@@ -33,7 +39,14 @@ def get_request_data(request):
 @api_view(["GET"])
 @permission_classes([AllowAny])
 def csrf_token(request):
-    return Response({"detail": "CSRF cookie set"})
+    """
+    Return a CSRF token to the frontend.
+
+    Required when the frontend and backend use different domains.
+    """
+    return Response({
+        "csrfToken": get_token(request),
+    })
 
 
 @api_view(["POST"])
@@ -50,10 +63,7 @@ def register(request):
     serializer = RegisterSerializer(data=data)
 
     if serializer.is_valid():
-        User = get_user_model()
-
         user = serializer.save()
-        user = User.objects.get(username=data.get("username"))
         login(request, user)
 
         return Response(
@@ -117,7 +127,9 @@ def login_view(request):
 def logout_view(request):
     logout(request)
 
-    return Response({"detail": "Logged out successfully."})
+    return Response({
+        "detail": "Logged out successfully.",
+    })
 
 
 @api_view(["GET", "PATCH"])
@@ -139,7 +151,12 @@ def me(request):
 
     if unexpected_fields:
         return Response(
-            {"detail": "Only first_name and last_name can be updated here."},
+            {
+                "detail": (
+                    "Only first_name and last_name "
+                    "can be updated here."
+                )
+            },
             status=status.HTTP_400_BAD_REQUEST,
         )
 

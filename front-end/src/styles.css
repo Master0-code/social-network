@@ -2425,3 +2425,80 @@ html[data-theme="light"] .story-more {
   border-radius: 50%;
   object-fit: cover;
 }
+
+.community-summary {
+  display: flex;
+  gap: 35px;
+  margin-bottom: 16px;
+}
+
+.community-summary > div {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.community-summary b {
+  font-size: 23px;
+}
+
+.community-summary span,
+.section-heading span {
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.community-section {
+  margin-top: 28px;
+}
+
+.section-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 14px;
+}
+
+.section-heading h2 {
+  margin: 0;
+  font-size: 17px;
+}
+
+.community-card {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.community-card p {
+  margin: 0;
+  color: var(--muted);
+  line-height: 1.5;
+}
+
+.community-card > small {
+  color: var(--muted);
+}
+
+.community-card > button {
+  align-self: flex-start;
+}
+
+.home-community-list {
+  display: grid;
+  gap: 10px;
+  margin: 14px 0;
+}
+
+.home-community-item {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  font-size: 12px;
+}
+
+.home-community-item small {
+  color: var(--muted);
+  white-space: nowrap;
+}
