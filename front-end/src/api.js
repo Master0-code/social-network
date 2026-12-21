@@ -1,39 +1,29 @@
 // ONLINE API
-const API_BASE = "https://kaksa-api.onrender.com";
+//const API_BASE = "https://kaksa-api.onrender.com";
 
 // LOCAL DJANGO BACKEND
-//const API_BASE = "http://localhost:8000";
-
-let csrfTokenPromise = null;
+const API_BASE = "http://localhost:8000";
 
 async function getCsrfToken() {
-  if (!csrfTokenPromise) {
-    csrfTokenPromise = fetch(`${API_BASE}/api/auth/csrf/`, {
-      method: "GET",
-      credentials: "include",
-    })
-      .then(async (response) => {
-        if (!response.ok) {
-          throw new Error("Could not obtain a CSRF token.");
-        }
+  const response = await fetch(`${API_BASE}/api/auth/csrf/`, {
+    method: "GET",
+    credentials: "include",
+    cache: "no-store",
+  });
 
-        const data = await response.json();
-
-        if (!data.csrfToken) {
-          throw new Error(
-            "Django did not return a CSRF token. Check the csrf_token view."
-          );
-        }
-
-        return data.csrfToken;
-      })
-      .catch((error) => {
-        csrfTokenPromise = null;
-        throw error;
-      });
+  if (!response.ok) {
+    throw new Error("Could not obtain a CSRF token.");
   }
 
-  return csrfTokenPromise;
+  const data = await response.json();
+
+  if (!data.csrfToken) {
+    throw new Error(
+      "Django did not return a CSRF token. Check the csrf_token view."
+    );
+  }
+
+  return data.csrfToken;
 }
 
 async function request(path, options = {}) {
