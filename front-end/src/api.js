@@ -1,8 +1,8 @@
 // ONLINE API
-//const API_BASE = "https://kaksa-api.onrender.com";
+const API_BASE = "https://kaksa-api.onrender.com";
 
 // LOCAL DJANGO BACKEND
-const API_BASE = "http://localhost:8000";
+//const API_BASE = "http://localhost:8000";
 
 async function getCsrfToken() {
   const response = await fetch(`${API_BASE}/api/auth/csrf/`, {
