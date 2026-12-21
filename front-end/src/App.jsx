@@ -298,7 +298,13 @@ function App({ user, onLogout }) {
   useEffect(() => {
     if (handle) {
       getProfile(handle)
-        .then(setProfileData)
+        .then((profile) => {
+          setProfileData(profile);
+          setSettings((current) => ({
+            ...current,
+            private: Boolean(profile?.is_private),
+          }));
+        })
         .catch(() => {});
     }
   }, [handle]);
@@ -1591,7 +1597,7 @@ function App({ user, onLogout }) {
 
       {profileEdit && (
         <ProfileEditor
-          user={user}
+          user={{ ...user, ...(profileData || {}) }}
           displayName={displayName}
           onClose={() => setProfileEdit(false)}
           toast={toast}
@@ -2781,13 +2787,16 @@ function SettingsPage({ settings, setSettings, theme, setTheme, toast }) {
           detail="Limit who can see your profile and posts."
           value={settings.private}
           onChange={async () => {
-            const next = !settings.private;
-            toggle("private");
+            const previous = settings.private;
+            const next = !previous;
+            setSettings((current) => ({ ...current, private: next }));
 
             try {
-              await updateProfile({ is_private: next });
+              const updated = await updateProfile({ is_private: next });
+              setProfileData((current) => ({ ...current, ...updated }));
+              toast(next ? "Private account enabled." : "Private account disabled.");
             } catch (error) {
-              toggle("private");
+              setSettings((current) => ({ ...current, private: previous }));
               toast(error.message || "Could not update account privacy.");
             }
           }}

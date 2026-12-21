@@ -1,7 +1,7 @@
-// ONLINE API — uncomment this when local testing is complete.
+// ONLINE API
 const API_BASE = "https://kaksa-api.onrender.com";
 
-// LOCAL DJANGO BACKEND — use this during testing.
+// LOCAL DJANGO BACKEND
 //const API_BASE = "http://localhost:8000";
 
 let csrfTokenPromise = null;
@@ -65,7 +65,6 @@ async function request(path, options = {}) {
     });
   } catch (error) {
     console.error("Kaksa API connection error:", error);
-
     throw new Error(
       `Cannot connect to Kaksa API at ${API_BASE}. Check that Django is running and CORS is configured.`
     );
@@ -97,9 +96,7 @@ async function request(path, options = {}) {
   return data;
 }
 
-// ======================================================
 // AUTHENTICATION
-// ======================================================
 
 export const getCurrentUser = () => request("/api/auth/me/");
 export const getMe = getCurrentUser;
@@ -111,9 +108,7 @@ export const login = (credentials) =>
   });
 
 export const logout = () =>
-  request("/api/auth/logout/", {
-    method: "POST",
-  });
+  request("/api/auth/logout/", { method: "POST" });
 
 export const register = (userData) =>
   request("/api/auth/register/", {
@@ -121,9 +116,7 @@ export const register = (userData) =>
     body: JSON.stringify(userData),
   });
 
-// ======================================================
 // PROFILE
-// ======================================================
 
 export const getProfile = (username) =>
   request(`/api/profile/${encodeURIComponent(username)}/`);
@@ -135,7 +128,7 @@ export const getFollowing = (username) =>
   request(`/api/profile/${encodeURIComponent(username)}/following/`);
 
 export const updateProfile = (profileData) =>
-  request("/api/profile/update/", {
+  request("/api/profile/me/", {
     method: "PATCH",
     body:
       profileData instanceof FormData
@@ -143,12 +136,9 @@ export const updateProfile = (profileData) =>
         : JSON.stringify(profileData),
   });
 
-// ======================================================
 // POSTS AND FEEDS
-// ======================================================
 
 export const getHomeFeed = () => request("/api/posts/feed/");
-
 export const getMyPosts = () => request("/api/posts/mine/");
 
 export const getExploreFeed = (period = "all") =>
@@ -160,9 +150,7 @@ export const createPost = (postData) =>
     body: JSON.stringify(postData),
   });
 
-// ======================================================
 // MEDIA UPLOADS
-// ======================================================
 
 export const uploadPostMedia = (formData) =>
   request("/api/posts/media/upload/", {
@@ -171,37 +159,25 @@ export const uploadPostMedia = (formData) =>
   });
 
 export const uploadMedia = uploadPostMedia;
-
-export const getPendingMedia = () =>
-  request("/api/posts/media/pending/");
+export const getPendingMedia = () => request("/api/posts/media/pending/");
 
 export const publishPendingMedia = (mediaId) =>
   request(`/api/posts/media/${mediaId}/publish/`, {
     method: "POST",
   });
 
-// ======================================================
 // POST INTERACTIONS
-// ======================================================
 
 export const togglePostLike = (postId) =>
-  request(`/api/posts/${postId}/like/`, {
-    method: "POST",
-  });
+  request(`/api/posts/${postId}/like/`, { method: "POST" });
 
 export const togglePostBookmark = (postId) =>
-  request(`/api/posts/${postId}/bookmark/`, {
-    method: "POST",
-  });
+  request(`/api/posts/${postId}/bookmark/`, { method: "POST" });
 
 export const deletePost = (postId) =>
-  request(`/api/posts/${postId}/`, {
-    method: "DELETE",
-  });
+  request(`/api/posts/${postId}/`, { method: "DELETE" });
 
-// ======================================================
 // COMMENTS
-// ======================================================
 
 export const getPostComments = (postId) =>
   request(`/api/posts/${postId}/comments/`);
@@ -213,20 +189,11 @@ export const createPostComment = (postId, body) =>
   });
 
 export const deletePostComment = (commentId) =>
-  request(`/api/posts/comments/${commentId}/`, {
-    method: "DELETE",
-  });
+  request(`/api/posts/comments/${commentId}/`, { method: "DELETE" });
 
-// ======================================================
 // REPORTS
-// ======================================================
 
-export const reportPost = (
-  postId,
-  reason,
-  details = "",
-  evidenceUrl = ""
-) =>
+export const reportPost = (postId, reason, details = "", evidenceUrl = "") =>
   request(`/api/posts/${postId}/report/`, {
     method: "POST",
     body: JSON.stringify({
@@ -236,9 +203,7 @@ export const reportPost = (
     }),
   });
 
-// ======================================================
 // COMMUNITIES
-// ======================================================
 
 export const getCommunities = (search = "") =>
   request(
@@ -254,18 +219,12 @@ export const createCommunity = (communityData) =>
   });
 
 export const joinCommunity = (communityId) =>
-  request(`/api/communities/${communityId}/join/`, {
-    method: "POST",
-  });
+  request(`/api/communities/${communityId}/join/`, { method: "POST" });
 
 export const leaveCommunity = (communityId) =>
-  request(`/api/communities/${communityId}/leave/`, {
-    method: "POST",
-  });
+  request(`/api/communities/${communityId}/leave/`, { method: "POST" });
 
-// ======================================================
 // PEOPLE AND FOLLOWING
-// ======================================================
 
 export const getPeople = (search = "") =>
   request(
@@ -275,18 +234,12 @@ export const getPeople = (search = "") =>
   );
 
 export const followUser = (userId) =>
-  request(`/api/profile/users/${userId}/follow/`, {
-    method: "POST",
-  });
+  request(`/api/profile/users/${userId}/follow/`, { method: "POST" });
 
 export const unfollowUser = (userId) =>
-  request(`/api/profile/users/${userId}/follow/`, {
-    method: "DELETE",
-  });
+  request(`/api/profile/users/${userId}/follow/`, { method: "DELETE" });
 
-// ======================================================
 // NOTIFICATIONS
-// ======================================================
 
 export const getNotifications = () =>
   request("/api/social/notifications/");
@@ -296,17 +249,12 @@ export const markNotificationsRead = (notificationId) =>
     notificationId
       ? `/api/social/notifications/${notificationId}/read/`
       : "/api/social/notifications/read/",
-    {
-      method: "POST",
-    }
+    { method: "POST" }
   );
 
-// ======================================================
 // DIRECT MESSAGES
-// ======================================================
 
-export const getThreads = () =>
-  request("/api/social/messages/");
+export const getThreads = () => request("/api/social/messages/");
 
 export const createThread = (username, text = "") =>
   request("/api/social/messages/", {

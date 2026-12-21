@@ -1,3 +1,4 @@
+
 from django.contrib.auth import get_user_model
 from django.db.models import Q
 from django.shortcuts import get_object_or_404
@@ -33,10 +34,9 @@ class MyProfileSerializer(serializers.ModelSerializer):
         read_only_fields = (
             "id",
             "username",
+            "email",
             "followers_count",
             "following_count",
-            "email",
-            "is_private",
         )
 
     def get_followers_count(self, user):
@@ -122,7 +122,6 @@ class PeopleView(APIView):
 
     def get(self, request):
         term = request.query_params.get("search", "").strip()
-
         users = User.objects.exclude(pk=request.user.pk)
 
         if term:
@@ -152,7 +151,7 @@ class FollowersListView(APIView):
 
         followers = User.objects.filter(
             following_links__following=user
-        ).order_by("username")
+        ).order_by("username").distinct()
 
         return Response([
             serialize_person(person, request)
@@ -171,7 +170,7 @@ class FollowingListView(APIView):
 
         following = User.objects.filter(
             following_links__follower=user
-        ).order_by("username")
+        ).order_by("username").distinct()
 
         return Response([
             serialize_person(person, request)
